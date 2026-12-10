@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 logging.basicConfig(
@@ -25,10 +26,12 @@ logging.basicConfig(
 log = logging.getLogger("receiver-web")
 
 ARBITER_API_URL = os.environ.get("ARBITER_API_URL", "http://127.0.0.1:3680").rstrip("/")
+SMARTHOME_API_URL = os.environ.get("SMARTHOME_API_URL", "http://127.0.0.1:3681").rstrip("/")
 RECEIVER_WEB_HOST = os.environ.get("RECEIVER_WEB_HOST", "0.0.0.0")
 RECEIVER_WEB_PORT = int(os.environ.get("RECEIVER_WEB_PORT", "8091"))
 DISPLAY_MODE_BIN = os.environ.get("DISPLAY_MODE_BIN", "/usr/local/bin/display-mode")
 ALLOWED_DISPLAY_MODES = ("auto", "aerials", "kodi", "plasma", "headless")
+SAFE_ART_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
 
 
 def resolve_web_dir():
@@ -154,7 +157,12 @@ def set_display_mode(mode, display_bin=DISPLAY_MODE_BIN):
         return False, str(exc)
 
 
-def make_web_handler(arbiter_url=ARBITER_API_URL, web_dir=None, display_bin=DISPLAY_MODE_BIN):
+def make_web_handler(
+    arbiter_url=ARBITER_API_URL,
+    smarthome_url=SMARTHOME_API_URL,
+    web_dir=None,
+    display_bin=DISPLAY_MODE_BIN,
+):
     resolved_dir = web_dir or resolve_web_dir()
 
     class ReceiverWebHandler(BaseHTTPRequestHandler):
@@ -177,10 +185,10 @@ def make_web_handler(arbiter_url=ARBITER_API_URL, web_dir=None, display_bin=DISP
             body = self.rfile.read(length).decode("utf-8", errors="replace")
             return json.loads(body) if body.strip() else {}
 
-        def _serve_index(self):
-            index_path = os.path.join(resolved_dir, "index.html")
+        def _serve_html(self, filename):
+            html_path = os.path.join(resolved_dir, filename)
             try:
-                with open(index_path, "rb") as fh:
+                with open(html_path, "rb") as fh:
                     raw = fh.read()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -189,12 +197,75 @@ def make_web_handler(arbiter_url=ARBITER_API_URL, web_dir=None, display_bin=DISP
                 self.end_headers()
                 self.wfile.write(raw)
             except FileNotFoundError:
-                self._send_json(404, {"error": f"UI not found at {index_path}"})
+                self._send_json(404, {"error": f"UI not found at {html_path}"})
+
+        def _serve_artwork(self, query_str):
+            params = urllib.parse.parse_qs(query_str)
+            art_url = (params.get("url") or [""])[0].strip()
+            if not art_url:
+                self._send_json(400, {"error": "Missing url parameter"})
+                return
+            parsed = urllib.parse.urlparse(art_url)
+            if parsed.scheme == "file":
+                real = os.path.realpath(urllib.parse.unquote(parsed.path))
+                allowed_roots = ("/tmp/", "/var/tmp/", "/private/tmp/")
+                ext = os.path.splitext(real)[1].lower()
+                if not any(real.startswith(r) for r in allowed_roots) or ext not in SAFE_ART_EXTS:
+                    self._send_json(403, {"error": "Artwork file path not allowed"})
+                    return
+                try:
+                    with open(real, "rb") as fh:
+                        raw = fh.read(5 * 1024 * 1024)
+                    ctype = "image/png" if ext == ".png" else "image/webp" if ext == ".webp" else "image/jpeg"
+                    self.send_response(200)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Cache-Control", "max-age=60")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+                except FileNotFoundError:
+                    self._send_json(404, {"error": "Artwork not found"})
+                return
+
+            if parsed.scheme not in ("http", "https"):
+                self._send_json(400, {"error": "Unsupported artwork scheme"})
+                return
+            try:
+                req = urllib.request.Request(art_url, headers={"User-Agent": "HiFi-Receiver/1.0"})
+                with urllib.request.urlopen(req, timeout=4.0) as resp:
+                    ctype = resp.headers.get("Content-Type", "image/jpeg")
+                    if not ctype.lower().startswith("image/"):
+                        self._send_json(415, {"error": "Upstream is not an image"})
+                        return
+                    raw = resp.read(5 * 1024 * 1024)
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "max-age=120")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except Exception as exc:
+                self._send_json(502, {"error": f"Artwork fetch failed: {exc}"})
+
+        def _get_smarthome_status(self):
+            code, sh = forward_arbiter("/status", method="GET", arbiter_url=smarthome_url, timeout=0.6)
+            if code == 200 and isinstance(sh, dict):
+                sh["available"] = True
+                return sh
+            return {"available": False, "amp_on": False}
 
         def do_GET(self):
-            path = self.path.split("?", 1)[0]
+            parts = self.path.split("?", 1)
+            path = parts[0]
+            query_str = parts[1] if len(parts) > 1 else ""
             if path in ("/", "/index.html"):
-                self._serve_index()
+                self._serve_html("index.html")
+                return
+            if path in ("/now-playing", "/now-playing.html"):
+                self._serve_html("now-playing.html")
+                return
+            if path == "/api/artwork":
+                self._serve_artwork(query_str)
                 return
             if path == "/health":
                 self._send_json(200, {"ok": True})
@@ -203,9 +274,14 @@ def make_web_handler(arbiter_url=ARBITER_API_URL, web_dir=None, display_bin=DISP
                 code, status = forward_arbiter("/status", method="GET", arbiter_url=arbiter_url)
                 if code == 200:
                     status["display"] = get_display_status(display_bin)
+                    status["smarthome"] = self._get_smarthome_status()
                     self._send_json(200, {"ok": True, "status": status})
                 else:
                     self._send_json(code, status)
+                return
+            if path == "/api/smarthome/status":
+                sh = self._get_smarthome_status()
+                self._send_json(200, {"ok": True, "smarthome": sh})
                 return
             self._send_json(404, {"error": "Not found"})
 
@@ -218,22 +294,45 @@ def make_web_handler(arbiter_url=ARBITER_API_URL, web_dir=None, display_bin=DISP
                 return
 
             arbiter_routes = {
-                "/api/output/mute": "/output/mute",
-                "/api/output/volume": "/output/volume",
-                "/api/sources/toggle": "/sources/toggle",
-                "/api/sources/release": "/sources/release",
-                "/api/bt/disconnect": "/bt/disconnect",
-                "/api/bt/connect": "/bt/connect",
+                "/api/output/mute": ("/output/mute", 5.0),
+                "/api/output/volume": ("/output/volume", 5.0),
+                "/api/sources/toggle": ("/sources/toggle", 6.0),
+                "/api/sources/select": ("/sources/select", 6.0),
+                "/api/sources/control": ("/sources/control", 4.0),
+                "/api/sources/release": ("/sources/release", 5.0),
+                "/api/night": ("/night", 5.0),
+                "/api/announce": ("/announce", 35.0),
+                "/api/bt/disconnect": ("/bt/disconnect", 5.0),
+                "/api/bt/connect": ("/bt/connect", 5.0),
             }
             if path in arbiter_routes:
+                target_path, tmo = arbiter_routes[path]
                 code, resp = forward_arbiter(
-                    arbiter_routes[path],
+                    target_path,
                     method="POST",
                     payload=body,
                     arbiter_url=arbiter_url,
+                    timeout=tmo,
                 )
                 if code == 200 and isinstance(resp.get("status"), dict):
                     resp["status"]["display"] = get_display_status(display_bin)
+                    resp["status"]["smarthome"] = self._get_smarthome_status()
+                self._send_json(code, resp)
+                return
+
+            bridge_routes = {
+                "/api/smarthome/amp": "/amp/power",
+                "/api/smarthome/projector": "/projector/scene",
+                "/api/tv/cec": "/tv/cec",
+            }
+            if path in bridge_routes:
+                code, resp = forward_arbiter(
+                    bridge_routes[path],
+                    method="POST",
+                    payload=body,
+                    arbiter_url=smarthome_url,
+                    timeout=8.0,
+                )
                 self._send_json(code, resp)
                 return
 
@@ -256,11 +355,13 @@ def create_server(
     host=RECEIVER_WEB_HOST,
     port=RECEIVER_WEB_PORT,
     arbiter_url=ARBITER_API_URL,
+    smarthome_url=SMARTHOME_API_URL,
     web_dir=None,
     display_bin=DISPLAY_MODE_BIN,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
+        smarthome_url=smarthome_url,
         web_dir=web_dir,
         display_bin=display_bin,
     )

@@ -51,7 +51,10 @@ apt-get install -y --no-install-recommends \
   alsa-utils python3-dbus python3-gi libfdk-aac2 rtkit \
   pipewire pipewire-audio pipewire-alsa pipewire-pulse wireplumber libspa-0.2-bluetooth \
   gmediarender gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
-  gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa
+  gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa \
+  v4l-utils cec-utils espeak-ng ffmpeg python3-paho-mqtt python3-pip
+
+pip3 install --break-system-packages --quiet tinytuya >/dev/null 2>&1 || true
 
 systemctl disable --now gmediarender.service 2>/dev/null || true
 
@@ -106,10 +109,16 @@ install -m 0755 "${SCRIPT_DIR}/scripts/bluez_auto_agent.py" /usr/local/bin/bluez
 install -m 0755 "${SCRIPT_DIR}/scripts/audio_arbiter.py" /usr/local/bin/audio_arbiter.py
 install -m 0755 "${SCRIPT_DIR}/scripts/bt_throttle.py" /usr/local/bin/bt_throttle.py
 install -m 0755 "${SCRIPT_DIR}/scripts/receiver_web.py" /usr/local/bin/receiver_web.py
+install -m 0755 "${SCRIPT_DIR}/scripts/smarthome_bridge.py" /usr/local/bin/smarthome_bridge.py
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
-mkdir -p /usr/local/share/hifi-receiver/web
+mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver"
 install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
+install -m 0644 "${SCRIPT_DIR}/web/now-playing.html" /usr/local/share/hifi-receiver/web/now-playing.html
+install -m 0644 "${SCRIPT_DIR}/config/smarthome/config.example.json" /etc/hifi-receiver/smarthome.example.json
+if [[ ! -f "${AUDIO_HOME}/.config/hifi-receiver/smarthome.json" ]]; then
+  cp "${SCRIPT_DIR}/config/smarthome/config.example.json" "${AUDIO_HOME}/.config/hifi-receiver/smarthome.json"
+fi
 cat <<EOF > /etc/sudoers.d/hifi-receiver
 ${AUDIO_USER} ALL=(root) NOPASSWD: /usr/local/bin/display-mode
 EOF
@@ -161,8 +170,8 @@ sudo -u "${AUDIO_USER}" \
     systemctl --user daemon-reload
     systemctl --user restart pipewire pipewire-pulse wireplumber
     sleep 2
-    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service
-    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service
+    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service
+    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service
   '
 
 echo "Installation complete."

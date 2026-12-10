@@ -1,0 +1,44 @@
+{
+  "amp": {
+    "auto_trigger": true,
+    "idle_off_sec": 600,
+    "on_webhook": "",
+    "off_webhook": ""
+  },
+  "smartlife": {
+    "amp_plug": {
+      "enabled": false,
+      "mode": "lan",
+      "device_id": "",
+      "ip": "",
+      "local_key": "",
+      "version": 3.4,
+      "dps": 1
+    },
+    "cloud": {
+      "enabled": false,
+      "api_region": "eu",
+      "api_key": "",
+      "api_secret": "",
+      "api_device_id": "",
+      "home_id": ""
+    },
+    "scenes": {
+      "projector_on": "",
+      "projector_off": ""
+    }
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "192.168.1.10",
+    "port": 1883,
+    "username": "",
+    "password": "",
+    "prefix": "hifi_receiver",
+    "node_id": "hifi_receiver_orangepi",
+    "ha_discovery": true
+  },
+  "tv_cec": {
+    "device": "/dev/cec0"
+  }
+}

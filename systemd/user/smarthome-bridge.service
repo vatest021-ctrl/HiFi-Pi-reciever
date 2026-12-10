@@ -1,0 +1,15 @@
+[Unit]
+Description=HiFi-Receiver SmartHome Bridge (SmartLife + MQTT/Home Assistant + HDMI-CEC)
+After=audio-arbiter.service network-online.target
+Wants=audio-arbiter.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /usr/local/bin/smarthome_bridge.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

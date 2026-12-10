@@ -212,6 +212,22 @@
       flex-wrap: wrap;
       gap: 8px;
     }
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .input-text {
+      flex: 1;
+      min-width: 180px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+    }
     .toast {
       position: fixed;
       bottom: 16px;
@@ -237,7 +253,8 @@
         <h1>HiFi-Receiver</h1>
         <div class="sub">Управление источниками, выходом 3.5 мм и экраном</div>
       </div>
-      <div style="display:flex; gap:8px; align-items:center;">
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <a href="/now-playing" class="btn primary" style="text-decoration:none;">Сейчас играет (4 темы)</a>
         <span id="btThrottleBadge" class="badge" style="display:none;">BT активен: загрузки ограничены</span>
         <span id="connBadge" class="badge">Подключение...</span>
       </div>
@@ -298,6 +315,58 @@
 
     <div class="card">
       <div class="card-title">
+        <span>Умный дом (SmartLife / HA), ТВ и проектор</span>
+        <span id="ampBadge" class="badge">Усилитель: —</span>
+      </div>
+
+      <div class="item">
+        <div class="item-main">
+          <div class="item-title">Ночной лимит громкости</div>
+          <div id="nightMeta" class="item-meta">Потолок 45% (23:00 – 08:00)</div>
+        </div>
+        <div class="row-actions">
+          <button id="nightForceBtn" class="btn" type="button">Сейчас: Авто</button>
+          <label class="switch" title="Ночное ограничение по расписанию">
+            <input id="nightEnabledToggle" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+      </div>
+      <div class="vol-row">
+        <span class="sub" style="min-width:98px;">Потолок ночью:</span>
+        <input id="nightMaxSlider" type="range" min="15" max="100" value="45" />
+        <div id="nightMaxLabel" class="vol-val">45%</div>
+      </div>
+
+      <div class="item">
+        <div class="item-main">
+          <div class="item-title">Питание усилителя (SmartLife / MQTT)</div>
+          <div id="ampMeta" class="item-meta">Автовключение по звуку</div>
+        </div>
+        <div class="row-actions">
+          <button id="ampOnBtn" class="btn success" type="button">Вкл</button>
+          <button id="ampOffBtn" class="btn danger" type="button">Выкл</button>
+          <button id="ampAutoBtn" class="btn" type="button">Авто</button>
+        </div>
+      </div>
+
+      <div class="display-grid">
+        <button id="tvOnBtn" class="btn" type="button">ТВ Вкл (CEC)</button>
+        <button id="tvInputBtn" class="btn" type="button">ТВ Вход Pi (CEC)</button>
+        <button id="tvOffBtn" class="btn" type="button">ТВ Выкл (CEC)</button>
+        <button id="projOnBtn" class="btn" type="button">Проектор Вкл (IR)</button>
+        <button id="projOffBtn" class="btn" type="button">Проектор Выкл (IR)</button>
+      </div>
+
+      <div class="vol-row" style="flex-wrap:wrap;">
+        <input id="announceInput" class="input-text" type="text" placeholder="Текст оповещения / домофона поверх музыки..." />
+        <button id="announceBtn" class="btn primary" type="button">Озвучить</button>
+        <button id="chimeBtn" class="btn" type="button">Звонок</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
         <span>Экран (HDMI)</span>
         <span id="hdmiBadge" class="badge">—</span>
       </div>
@@ -332,6 +401,24 @@
       btConnCount: document.getElementById("btConnCount"),
       hdmiBadge: document.getElementById("hdmiBadge"),
       displayBtns: document.getElementById("displayBtns"),
+      ampBadge: document.getElementById("ampBadge"),
+      ampMeta: document.getElementById("ampMeta"),
+      ampOnBtn: document.getElementById("ampOnBtn"),
+      ampOffBtn: document.getElementById("ampOffBtn"),
+      ampAutoBtn: document.getElementById("ampAutoBtn"),
+      nightMeta: document.getElementById("nightMeta"),
+      nightForceBtn: document.getElementById("nightForceBtn"),
+      nightEnabledToggle: document.getElementById("nightEnabledToggle"),
+      nightMaxSlider: document.getElementById("nightMaxSlider"),
+      nightMaxLabel: document.getElementById("nightMaxLabel"),
+      tvOnBtn: document.getElementById("tvOnBtn"),
+      tvInputBtn: document.getElementById("tvInputBtn"),
+      tvOffBtn: document.getElementById("tvOffBtn"),
+      projOnBtn: document.getElementById("projOnBtn"),
+      projOffBtn: document.getElementById("projOffBtn"),
+      announceInput: document.getElementById("announceInput"),
+      announceBtn: document.getElementById("announceBtn"),
+      chimeBtn: document.getElementById("chimeBtn"),
       toast: document.getElementById("toast"),
     };
 
@@ -454,6 +541,26 @@
         main.appendChild(title);
         main.appendChild(meta);
 
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+
+        const pickBtn = document.createElement("button");
+        pickBtn.className = src.active_leader ? "btn primary" : "btn";
+        pickBtn.textContent = src.active_leader ? "Активен" : "Выбрать";
+        pickBtn.disabled = Boolean(src.active_leader);
+        pickBtn.addEventListener("click", async () => {
+          pickBtn.disabled = true;
+          try {
+            const resp = await api("/api/sources/select", "POST", { source: src.id });
+            if (resp.status) renderStatus(resp.status);
+            showToast(`Выбран источник: ${src.label}`);
+          } catch (err) {
+            showToast(`Ошибка: ${err.message}`);
+          } finally {
+            pickBtn.disabled = false;
+          }
+        });
+
         const sw = document.createElement("label");
         sw.className = "switch";
         const cb = document.createElement("input");
@@ -480,8 +587,11 @@
         sw.appendChild(cb);
         sw.appendChild(sl);
 
+        actions.appendChild(pickBtn);
+        actions.appendChild(sw);
+
         row.appendChild(main);
-        row.appendChild(sw);
+        row.appendChild(actions);
         els.sourcesList.appendChild(row);
       }
 
@@ -550,6 +660,37 @@
           row.appendChild(btn);
           els.btList.appendChild(row);
         }
+      }
+
+      // Night mode + SmartHome status
+      const nm = st.night_mode || {};
+      const maxPct = Math.round((Number(nm.max_volume ?? 0.45) || 0.45) * 100);
+      els.nightEnabledToggle.checked = Boolean(nm.enabled);
+      if (document.activeElement !== els.nightMaxSlider) {
+        els.nightMaxSlider.value = String(maxPct);
+      }
+      els.nightMaxLabel.textContent = `${maxPct}%`;
+      els.nightMeta.textContent = nm.active
+        ? `Ограничение АКТИВНО: потолок ${maxPct}% (${nm.start || "23:00"} – ${nm.end || "08:00"})`
+        : `Расписание ${nm.start || "23:00"} – ${nm.end || "08:00"}, потолок ${maxPct}%`;
+      els.nightForceBtn.textContent = nm.force_active ? "Принудительно: ВКЛ" : "Сейчас: Авто";
+      els.nightForceBtn.className = nm.force_active ? "btn primary" : "btn";
+
+      const sh = st.smarthome || {};
+      if (!sh.available) {
+        els.ampBadge.textContent = "Мост: оффлайн";
+        els.ampBadge.className = "badge";
+      } else {
+        els.ampBadge.textContent = sh.amp_on ? "Усилитель: ВКЛ" : "Усилитель: ВЫКЛ";
+        els.ampBadge.className = sh.amp_on ? "badge ok" : "badge";
+        const modeTxt = sh.manual_override === "on"
+          ? "Ручной ВКЛ"
+          : sh.manual_override === "off"
+            ? "Ручной ВЫКЛ"
+            : sh.pending_off_sec > 0
+              ? `Авто (выкл через ${sh.pending_off_sec}с)`
+              : "Авто по звуку";
+        els.ampMeta.textContent = `${modeTxt} · SmartLife: ${sh.smartlife_amp_configured ? "да" : "не настроен"} · MQTT: ${sh.mqtt_connected ? "да" : "нет"}`;
       }
 
       // Display status
@@ -632,6 +773,101 @@
         }
       });
     }
+
+    els.nightEnabledToggle.addEventListener("change", async () => {
+      try {
+        const resp = await api("/api/night", "POST", { enabled: els.nightEnabledToggle.checked });
+        if (resp.status) renderStatus(resp.status);
+        showToast(els.nightEnabledToggle.checked ? "Ночной лимит по расписанию включён" : "Расписание ночного лимита выключено");
+      } catch (err) {
+        showToast(`Ночной режим: ${err.message}`);
+      }
+    });
+
+    els.nightForceBtn.addEventListener("click", async () => {
+      const nextForce = els.nightForceBtn.textContent.includes("Авто");
+      try {
+        const resp = await api("/api/night", "POST", { force_active: nextForce });
+        if (resp.status) renderStatus(resp.status);
+      } catch (err) {
+        showToast(`Ночной режим: ${err.message}`);
+      }
+    });
+
+    els.nightMaxSlider.addEventListener("input", () => {
+      els.nightMaxLabel.textContent = `${els.nightMaxSlider.value}%`;
+    });
+    els.nightMaxSlider.addEventListener("change", async () => {
+      try {
+        const resp = await api("/api/night", "POST", { max_percent: Number(els.nightMaxSlider.value) });
+        if (resp.status) renderStatus(resp.status);
+        showToast(`Ночной потолок: ${els.nightMaxSlider.value}%`);
+      } catch (err) {
+        showToast(`Ночной режим: ${err.message}`);
+      }
+    });
+
+    async function setAmpMode(onVal, label) {
+      try {
+        await api("/api/smarthome/amp", "POST", { on: onVal });
+        await refresh();
+        showToast(`Усилитель: ${label}`);
+      } catch (err) {
+        showToast(`Усилитель: ${err.message}`);
+      }
+    }
+    els.ampOnBtn.addEventListener("click", () => setAmpMode(true, "Вкл"));
+    els.ampOffBtn.addEventListener("click", () => setAmpMode(false, "Выкл"));
+    els.ampAutoBtn.addEventListener("click", () => setAmpMode(null, "Авто"));
+
+    async function sendCec(action, label) {
+      try {
+        const r = await api("/api/tv/cec", "POST", { action });
+        showToast(`ТВ (CEC): ${label} (${r.message || "ok"})`);
+      } catch (err) {
+        showToast(`ТВ (CEC): ${err.message}`);
+      }
+    }
+    els.tvOnBtn.addEventListener("click", () => sendCec("on", "Вкл"));
+    els.tvInputBtn.addEventListener("click", () => sendCec("active_source", "Вход Pi"));
+    els.tvOffBtn.addEventListener("click", () => sendCec("standby", "Выкл"));
+
+    async function sendProj(action, label) {
+      try {
+        const r = await api("/api/smarthome/projector", "POST", { action });
+        showToast(`Проектор (IR): ${label} (${r.message || "ok"})`);
+      } catch (err) {
+        showToast(`Проектор: ${err.message}`);
+      }
+    }
+    els.projOnBtn.addEventListener("click", () => sendProj("on", "Вкл"));
+    els.projOffBtn.addEventListener("click", () => sendProj("off", "Выкл"));
+
+    els.announceBtn.addEventListener("click", async () => {
+      const text = els.announceInput.value.trim();
+      if (!text) return showToast("Введите текст оповещения");
+      els.announceBtn.disabled = true;
+      try {
+        await api("/api/announce", "POST", { text, chime: true });
+        showToast("Оповещение озвучено");
+      } catch (err) {
+        showToast(`Оповещение: ${err.message}`);
+      } finally {
+        els.announceBtn.disabled = false;
+      }
+    });
+
+    els.chimeBtn.addEventListener("click", async () => {
+      els.chimeBtn.disabled = true;
+      try {
+        await api("/api/announce", "POST", { chime: true });
+        showToast("Звонок воспроизведён");
+      } catch (err) {
+        showToast(`Звонок: ${err.message}`);
+      } finally {
+        els.chimeBtn.disabled = false;
+      }
+    });
 
     refresh();
     setInterval(refresh, 2000);

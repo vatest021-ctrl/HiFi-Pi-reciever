@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>HiFi-Receiver — Сейчас играет</title>
+  <style>
+    :root {
+      --bg: #090d14;
+      --panel: rgba(18, 24, 34, 0.72);
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f3f6fb;
+      --muted: #a3b0c2;
+      --accent: #38bdf8;
+      --warm: #f59e0b;
+      --green: #22c55e;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Blurred full-bleed artwork backdrop */
+    .backdrop {
+      position: fixed;
+      inset: -40px;
+      background-size: cover;
+      background-position: center;
+      filter: blur(55px) saturate(1.4) brightness(0.42);
+      transform: scale(1.1);
+      transition: background-image 0.8s ease, opacity 0.6s ease;
+      z-index: 0;
+    }
+    .backdrop-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, rgba(10,14,22,0.35) 0%, rgba(8,10,16,0.85) 100%);
+      z-index: 1;
+    }
+
+    .shell {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 18px 22px 24px;
+      gap: 16px;
+    }
+
+    /* Top switcher bar */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel);
+      backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 10px 14px;
+    }
+    .topbar-left, .topbar-right {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .theme-btn, .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s ease;
+    }
+    .theme-btn:hover, .pill-btn:hover { border-color: var(--accent); }
+    .theme-btn.active {
+      background: rgba(56, 189, 248, 0.24);
+      border-color: var(--accent);
+      color: #e0f2fe;
+    }
+    .pill-btn.demo-on {
+      background: rgba(245, 158, 11, 0.22);
+      border-color: var(--warm);
+      color: #fde68a;
+    }
+    .clock {
+      font-size: 1.05rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      padding: 0 6px;
+    }
+
+    /* Main stage container */
+    .stage {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Shared track elements */
+    .source-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      border: 1px solid rgba(56, 189, 248, 0.4);
+      color: #bae6fd;
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .dot.paused { background: var(--warm); box-shadow: none; }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+    }
+    .ctrl-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      font-size: 1.15rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s, background 0.15s;
+    }
+    .ctrl-btn:hover { background: rgba(255,255,255,0.16); transform: scale(1.05); }
+    .ctrl-btn.big {
+      width: 62px;
+      height: 62px;
+      background: #fff;
+      color: #0b0f17;
+      border: none;
+      font-size: 1.3rem;
+    }
+
+    .progress-wrap {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), #818cf8);
+      border-radius: 999px;
+      transition: width 0.5s linear;
+    }
+    .progress-times {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ================= THEME 1: GLASS ================= */
+    body[data-theme="glass"] .card-glass {
+      width: min(520px, 100%);
+      background: var(--panel);
+      backdrop-filter: blur(26px);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.5);
+    }
+    .cover-box {
+      width: min(300px, 70vw);
+      aspect-ratio: 1;
+      border-radius: 22px;
+      overflow: hidden;
+      background: rgba(255,255,255,0.06);
+      box-shadow: 0 20px 45px rgba(0,0,0,0.55);
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+    .cover-box img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .track-title {
+      font-size: clamp(1.35rem, 3vw, 1.85rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .track-artist { font-size: 1.05rem; color: #dbe5f3; font-weight: 500; }
+    .track-album { font-size: 0.88rem; color: var(--muted); }
+
+    /* ================= THEME 2: VINYL ================= */
+    body[data-theme="vinyl"] .backdrop-overlay {
+      background: radial-gradient(circle at center, rgba(28,18,10,0.5) 0%, rgba(10,8,6,0.92) 100%);
+    }
+    .vinyl-layout {
+      width: min(880px, 100%);
+      background: rgba(24, 18, 14, 0.78);
+      backdrop-filter: blur(22px);
+      border: 1px solid rgba(245, 158, 11, 0.22);
+      border-radius: 28px;
+      padding: 30px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 32px;
+      align-items: center;
+    }
+    @media (max-width: 720px) {
+      .vinyl-layout { grid-template-columns: 1fr; text-align: center; justify-items: center; }
+    }
+    .turntable {
+      position: relative;
+      width: min(290px, 68vw);
+      aspect-ratio: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .disc {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, transparent 28%, rgba(255,255,255,0.05) 29%, transparent 30%),
+        repeating-radial-gradient(circle, #121212 0px, #121212 3px, #1d1d1d 4px, #111 5px);
+      box-shadow: 0 18px 50px rgba(0,0,0,0.75), inset 0 0 0 2px rgba(255,255,255,0.08);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      animation: spin 9s linear infinite;
+      animation-play-state: paused;
+    }
+    .disc.spinning { animation-play-state: running; }
+    .disc-label {
+      width: 44%;
+      height: 44%;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 4px solid #18181b;
+      position: relative;
+    }
+    .disc-label img { width: 100%; height: 100%; object-fit: cover; }
+    .disc-spindle {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #e5e7eb;
+      border: 2px solid #111;
+    }
+    .tonearm {
+      position: absolute;
+      top: 10px;
+      right: 6px;
+      width: 18px;
+      height: 120px;
+      background: linear-gradient(180deg, #9ca3af, #4b5563);
+      border-radius: 8px;
+      transform-origin: top center;
+      transform: rotate(-30deg);
+      transition: transform 0.6s ease;
+      box-shadow: 0 6px 14px rgba(0,0,0,0.5);
+    }
+    .tonearm.engaged { transform: rotate(-8deg); }
+    @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    /* ================= THEME 3: STUDIO ================= */
+    .studio-layout {
+      width: min(1040px, 100%);
+      background: rgba(12, 16, 24, 0.78);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 32px;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 34px;
+      align-items: center;
+    }
+    @media (max-width: 780px) {
+      .studio-layout { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+    }
+    .eq-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 4px;
+      height: 22px;
+    }
+    .eq-bars span {
+      width: 4px;
+      background: var(--accent);
+      border-radius: 3px;
+      height: 6px;
+      transition: height 0.2s;
+    }
+    .eq-bars.active span { animation: eq 0.9s ease-in-out infinite alternate; }
+    .eq-bars.active span:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bars.active span:nth-child(3) { animation-delay: 0.45s; }
+    .eq-bars.active span:nth-child(4) { animation-delay: 0.15s; }
+    @keyframes eq { from { height: 5px; } to { height: 22px; } }
+
+    /* ================= THEME 4: SMART HOME HUB ================= */
+    .hub-layout {
+      width: min(1100px, 100%);
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+    }
+    @media (max-width: 860px) {
+      .hub-layout { grid-template-columns: 1fr; }
+    }
+    .hub-panel {
+      background: var(--panel);
+      backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .tile-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+    .tile {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      border-radius: 14px;
+      padding: 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .tile span { font-size: 0.76rem; color: var(--muted); font-weight: 500; }
+    .tile.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.18); }
+    .tile.warn { border-color: var(--warm); background: rgba(245, 158, 11, 0.16); }
+
+    .hidden { display: none !important; }
+    .vol-inline { display: flex; align-items: center; gap: 10px; width: 100%; }
+    .vol-inline input { flex: 1; accent-color: var(--accent); }
+  </style>
+</head>
+<body data-theme="glass">
+  <div id="backdrop" class="backdrop"></div>
+  <div class="backdrop-overlay"></div>
+
+  <div class="shell">
+    <div class="topbar">
+      <div class="topbar-left">
+        <a href="/" class="pill-btn">← Пульт</a>
+        <button class="theme-btn" data-theme="glass">1. Стекло</button>
+        <button class="theme-btn" data-theme="vinyl">2. Винил</button>
+        <button class="theme-btn" data-theme="studio">3. Студия Hi-Fi</button>
+        <button class="theme-btn" data-theme="hub">4. Хаб дома</button>
+      </div>
+      <div class="topbar-right">
+        <button id="demoBtn" class="pill-btn" type="button">Демо-трек</button>
+        <div id="clock" class="clock">00:00</div>
+      </div>
+    </div>
+
+    <div class="stage">
+      <!-- THEME 1: GLASS -->
+      <div id="view-glass" class="card-glass">
+        <div class="source-pill"><span class="dot js-dot"></span><span class="js-source">Ожидание</span></div>
+        <div class="cover-box"><img class="js-art" alt="Обложка" /></div>
+        <div>
+          <div class="track-title js-title">Ничего не играет</div>
+          <div class="track-artist js-artist">Подключите телефон, AirPlay, Spotify или DLNA</div>
+          <div class="track-album js-album"></div>
+        </div>
+        <div class="progress-wrap">
+          <div class="progress-track"><div class="progress-fill js-prog"></div></div>
+          <div class="progress-times"><span class="js-pos">0:00</span><span class="js-dur">0:00</span></div>
+        </div>
+        <div class="controls">
+          <button class="ctrl-btn js-prev" title="Предыдущий">⏮</button>
+          <button class="ctrl-btn big js-playpause" title="Пауза / Плей">⏯</button>
+          <button class="ctrl-btn js-next" title="Следующий">⏭</button>
+        </div>
+      </div>
+
+      <!-- THEME 2: VINYL -->
+      <div id="view-vinyl" class="vinyl-layout hidden">
+        <div class="turntable">
+          <div id="vinylDisc" class="disc">
+            <div class="disc-label"><img class="js-art" alt="Обложка" /></div>
+            <div class="disc-spindle"></div>
+          </div>
+          <div id="tonearm" class="tonearm"></div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:16px; width:100%;">
+          <div><span class="source-pill"><span class="dot js-dot"></span><span class="js-source">Ожидание</span></span></div>
+          <div>
+            <div class="track-title js-title">Ничего не играет</div>
+            <div class="track-artist js-artist">Выберите источник с телефона или в пульте</div>
+            <div class="track-album js-album"></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-track"><div class="progress-fill js-prog"></div></div>
+            <div class="progress-times"><span class="js-pos">0:00</span><span class="js-dur">0:00</span></div>
+          </div>
+          <div class="controls" style="justify-content:flex-start;">
+            <button class="ctrl-btn js-prev">⏮</button>
+            <button class="ctrl-btn big js-playpause">⏯</button>
+            <button class="ctrl-btn js-next">⏭</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- THEME 3: STUDIO -->
+      <div id="view-studio" class="studio-layout hidden">
+        <div class="cover-box" style="width:100%;"><img class="js-art" alt="Обложка" /></div>
+        <div style="display:flex; flex-direction:column; gap:18px; width:100%;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <span class="source-pill"><span class="dot js-dot"></span><span class="js-source">Ожидание</span></span>
+            <div id="studioEq" class="eq-bars"><span></span><span></span><span></span><span></span></div>
+          </div>
+          <div>
+            <div class="track-title js-title" style="font-size:clamp(1.6rem, 3.6vw, 2.5rem);">Ничего не играет</div>
+            <div class="track-artist js-artist" style="font-size:1.2rem; margin-top:4px;">3.5mm Analog RK809 · HiFi-Receiver</div>
+            <div class="track-album js-album"></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-track"><div class="progress-fill js-prog"></div></div>
+            <div class="progress-times"><span class="js-pos">0:00</span><span class="js-dur">0:00</span></div>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;">
+            <div class="controls">
+              <button class="ctrl-btn js-prev">⏮</button>
+              <button class="ctrl-btn big js-playpause">⏯</button>
+              <button class="ctrl-btn js-next">⏭</button>
+            </div>
+            <div class="vol-inline" style="max-width:260px;">
+              <span>🔊</span>
+              <input class="js-vol-slider" type="range" min="0" max="100" value="90" />
+              <span class="js-vol-label" style="min-width:42px; text-align:right;">90%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- THEME 4: SMART HOME HUB -->
+      <div id="view-hub" class="hub-layout hidden">
+        <div class="hub-panel" style="align-items:center; text-align:center;">
+          <div class="source-pill"><span class="dot js-dot"></span><span class="js-source">Ожидание</span></div>
+          <div class="cover-box" style="width:min(240px, 60vw);"><img class="js-art" alt="Обложка" /></div>
+          <div>
+            <div class="track-title js-title">Ничего не играет</div>
+            <div class="track-artist js-artist">—</div>
+            <div class="track-album js-album"></div>
+          </div>
+          <div class="progress-wrap">
+            <div class="progress-track"><div class="progress-fill js-prog"></div></div>
+            <div class="progress-times"><span class="js-pos">0:00</span><span class="js-dur">0:00</span></div>
+          </div>
+          <div class="controls">
+            <button class="ctrl-btn js-prev">⏮</button>
+            <button class="ctrl-btn big js-playpause">⏯</button>
+            <button class="ctrl-btn js-next">⏭</button>
+          </div>
+        </div>
+
+        <div class="hub-panel">
+          <div style="font-weight:700;">Быстрое управление домом</div>
+          <div class="vol-inline">
+            <span>🔊 3.5 мм</span>
+            <input class="js-vol-slider" type="range" min="0" max="100" value="90" />
+            <span class="js-vol-label" style="min-width:42px; text-align:right;">90%</span>
+          </div>
+          <div id="hubSourceTiles" class="tile-grid"></div>
+          <div class="tile-grid">
+            <button id="hubNightTile" class="tile" type="button">Ночной лимит<span>Загрузка...</span></button>
+            <button id="hubChimeTile" class="tile" type="button">Тест звонка / TTS<span>Приглушит музыку</span></button>
+            <button id="hubTvTile" class="tile" type="button">ТВ (HDMI-CEC)<span>Включить ТВ</span></button>
+            <button id="hubProjTile" class="tile" type="button">Проектор (IR)<span>Сцена SmartLife</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FALLBACK_ART = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+        <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs>
+        <rect width="400" height="400" fill="url(#g)"/>
+        <circle cx="200" cy="200" r="110" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="6"/>
+        <circle cx="200" cy="200" r="26" fill="#38bdf8" fill-opacity="0.6"/>
+      </svg>`
+    );
+
+    const DEMO_ART = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+        <defs><linearGradient id="dg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#0ea5e9"/><stop offset="50%" stop-color="#6366f1"/><stop offset="100%" stop-color="#f59e0b"/></linearGradient></defs>
+        <rect width="400" height="400" fill="url(#dg)"/>
+        <circle cx="200" cy="200" r="95" fill="rgba(10,14,22,0.35)" stroke="rgba(255,255,255,0.65)" stroke-width="6"/>
+        <text x="200" y="214" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="42" font-weight="700">Hi-Fi</text>
+      </svg>`
+    );
+
+    let demoMode = false;
+    let currentTheme = new URLSearchParams(location.search).get("theme")
+      || localStorage.getItem("hifi_np_theme")
+      || "glass";
+    if (!["glass", "vinyl", "studio", "hub"].includes(currentTheme)) currentTheme = "glass";
+
+    function applyTheme(theme) {
+      currentTheme = theme;
+      localStorage.setItem("hifi_np_theme", theme);
+      document.body.dataset.theme = theme;
+      for (const id of ["glass", "vinyl", "studio", "hub"]) {
+        document.getElementById(`view-${id}`).classList.toggle("hidden", id !== theme);
+      }
+      for (const btn of document.querySelectorAll(".theme-btn")) {
+        btn.classList.toggle("active", btn.dataset.theme === theme);
+      }
+    }
+
+    for (const btn of document.querySelectorAll(".theme-btn")) {
+      btn.addEventListener("click", () => applyTheme(btn.dataset.theme));
+    }
+    applyTheme(currentTheme);
+
+    const demoBtn = document.getElementById("demoBtn");
+    demoBtn.addEventListener("click", () => {
+      demoMode = !demoMode;
+      demoBtn.classList.toggle("demo-on", demoMode);
+      demoBtn.textContent = demoMode ? "Выкл демо" : "Демо-трек";
+      refresh();
+    });
+
+    function fmtMs(ms) {
+      const sec = Math.max(0, Math.floor((ms || 0) / 1000));
+      const m = Math.floor(sec / 60);
+      const s = String(sec % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    async function api(url, method = "GET", body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opts);
+      return res.json();
+    }
+
+    function updateClock() {
+      const d = new Date();
+      document.getElementById("clock").textContent = d.toLocaleTimeString("ru-RU", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function applyStatus(st) {
+      let np = st.now_playing || {};
+      if (demoMode && !np.active) {
+        np = {
+          active: true,
+          playing: true,
+          source_label: "Spotify Connect (Демо)",
+          title: "Midnight Groove (Demo Track)",
+          artist: "HiFi-Receiver Ensemble",
+          album: "Orange Pi Acoustic Sessions",
+          art_url: DEMO_ART,
+          duration_ms: 234000,
+          position_ms: ((Date.now() / 1000) % 234) * 1000,
+        };
+      }
+
+      const active = Boolean(np.active);
+      const playing = Boolean(np.playing);
+      const artSrc = np.art_url
+        ? (np.art_url.startsWith("data:") ? np.art_url : `/api/artwork?url=${encodeURIComponent(np.art_url)}`)
+        : FALLBACK_ART;
+
+      document.getElementById("backdrop").style.backgroundImage = `url("${artSrc}")`;
+      for (const img of document.querySelectorAll(".js-art")) {
+        if (img.dataset.src !== artSrc) {
+          img.dataset.src = artSrc;
+          img.src = artSrc;
+          img.onerror = () => { img.src = FALLBACK_ART; };
+        }
+      }
+      for (const el of document.querySelectorAll(".js-source")) {
+        el.textContent = active ? (np.source_label || np.source) : "Ожидание сигнала";
+      }
+      for (const el of document.querySelectorAll(".js-dot")) {
+        el.classList.toggle("paused", !playing);
+      }
+      for (const el of document.querySelectorAll(".js-title")) {
+        el.textContent = active ? (np.title || "Без названия") : "Ничего не играет";
+      }
+      for (const el of document.querySelectorAll(".js-artist")) {
+        el.textContent = active ? (np.artist || "—") : "Подключите AirPlay, Spotify, Bluetooth или DLNA";
+      }
+      for (const el of document.querySelectorAll(".js-album")) {
+        el.textContent = active ? (np.album || "") : "";
+      }
+
+      const dur = Number(np.duration_ms || 0);
+      const pos = Number(np.position_ms || 0);
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : (playing ? 100 : 0);
+      for (const el of document.querySelectorAll(".js-prog")) el.style.width = `${pct}%`;
+      for (const el of document.querySelectorAll(".js-pos")) el.textContent = fmtMs(pos);
+      for (const el of document.querySelectorAll(".js-dur")) el.textContent = dur > 0 ? fmtMs(dur) : "—:—";
+
+      document.getElementById("vinylDisc").classList.toggle("spinning", playing);
+      document.getElementById("tonearm").classList.toggle("engaged", playing);
+      document.getElementById("studioEq").classList.toggle("active", playing);
+
+      const outVol = Math.round(((st.output || {}).volume ?? 0.9) * 100);
+      for (const sl of document.querySelectorAll(".js-vol-slider")) {
+        if (document.activeElement !== sl) sl.value = String(outVol);
+      }
+      for (const lb of document.querySelectorAll(".js-vol-label")) lb.textContent = `${outVol}%`;
+
+      // Hub tiles
+      const tilesBox = document.getElementById("hubSourceTiles");
+      tilesBox.replaceChildren();
+      for (const s of (st.sources || []).slice(0, 4)) {
+        const b = document.createElement("button");
+        b.className = s.active_leader ? "tile active" : "tile";
+        b.textContent = s.label;
+        const sub = document.createElement("span");
+        sub.textContent = !s.enabled ? "Отключён" : s.active_leader ? "Активен" : "Нажать для выбора";
+        b.appendChild(sub);
+        b.addEventListener("click", async () => {
+          await api("/api/sources/select", "POST", { source: s.id });
+          refresh();
+        });
+        tilesBox.appendChild(b);
+      }
+
+      const nm = st.night_mode || {};
+      const nightTile = document.getElementById("hubNightTile");
+      nightTile.className = nm.active ? "tile warn" : "tile";
+      nightTile.querySelector("span").textContent = nm.active
+        ? `Активен (до ${Math.round((nm.max_volume || 0.45) * 100)}%)`
+        : `Выкл (${nm.start || "23:00"}–${nm.end || "08:00"})`;
+      nightTile.onclick = async () => {
+        await api("/api/night", "POST", { force_active: !nm.force_active });
+        refresh();
+      };
+    }
+
+    for (const b of document.querySelectorAll(".js-playpause")) {
+      b.addEventListener("click", () => api("/api/sources/control", "POST", { action: "play_pause" }).then(refresh));
+    }
+    for (const b of document.querySelectorAll(".js-prev")) {
+      b.addEventListener("click", () => api("/api/sources/control", "POST", { action: "previous" }).then(refresh));
+    }
+    for (const b of document.querySelectorAll(".js-next")) {
+      b.addEventListener("click", () => api("/api/sources/control", "POST", { action: "next" }).then(refresh));
+    }
+    for (const sl of document.querySelectorAll(".js-vol-slider")) {
+      sl.addEventListener("change", () => api("/api/output/volume", "POST", { percent: Number(sl.value) }).then(refresh));
+    }
+
+    document.getElementById("hubChimeTile").addEventListener("click", () => {
+      api("/api/announce", "POST", { text: "Проверка голосового оповещения", chime: true });
+    });
+    document.getElementById("hubTvTile").addEventListener("click", () => {
+      api("/api/tv/cec", "POST", { action: "on" });
+    });
+    document.getElementById("hubProjTile").addEventListener("click", () => {
+      api("/api/smarthome/projector", "POST", { action: "on" });
+    });
+
+    async function refresh() {
+      try {
+        const data = await api("/api/status");
+        if (data.status) applyStatus(data.status);
+      } catch (_err) {}
+    }
+    refresh();
+    setInterval(refresh, 1500);
+  </script>
+</body>
+</html>

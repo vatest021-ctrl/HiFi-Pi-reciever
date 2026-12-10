@@ -11,3 +11,4 @@ venv/
 secrets.json
 yandex_token*
 cookies*.txt
+config/smarthome/config.json
