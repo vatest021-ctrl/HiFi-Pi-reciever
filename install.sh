@@ -108,6 +108,7 @@ cp "${SCRIPT_DIR}/config/bluetooth/main.conf" /etc/bluetooth/main.conf
 install -m 0755 "${SCRIPT_DIR}/scripts/bluez_auto_agent.py" /usr/local/bin/bluez_auto_agent.py
 install -m 0755 "${SCRIPT_DIR}/scripts/audio_arbiter.py" /usr/local/bin/audio_arbiter.py
 install -m 0755 "${SCRIPT_DIR}/scripts/bt_throttle.py" /usr/local/bin/bt_throttle.py
+install -m 0644 "${SCRIPT_DIR}/scripts/qr_svg.py" /usr/local/bin/qr_svg.py
 install -m 0755 "${SCRIPT_DIR}/scripts/receiver_web.py" /usr/local/bin/receiver_web.py
 install -m 0755 "${SCRIPT_DIR}/scripts/smarthome_bridge.py" /usr/local/bin/smarthome_bridge.py
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
@@ -136,6 +137,10 @@ cp "${SCRIPT_DIR}/config/shairport-sync/shairport-sync.conf" /etc/shairport-sync
 mkdir -p "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d"
 cp "${SCRIPT_DIR}/config/pipewire/10-hifi-receiver.conf" \
   "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d/10-hifi-receiver.conf"
+if [[ ! -f "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d/20-hifi-eq.conf" ]]; then
+  cp "${SCRIPT_DIR}/config/pipewire/20-hifi-eq.conf" \
+    "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d/20-hifi-eq.conf"
+fi
 
 mkdir -p "${AUDIO_HOME}/.config/pipewire/pipewire-pulse.conf.d"
 cp "${SCRIPT_DIR}/config/pipewire/pipewire-pulse.conf.d/10-network-publish.conf" \

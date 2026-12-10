@@ -260,6 +260,29 @@
     }
 
     .tab-pane.hidden { display: none; }
+    .qr-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+    .qr-card {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .qr-img {
+      width: 156px;
+      height: 156px;
+      border-radius: 10px;
+      background: #fff;
+      padding: 4px;
+    }
     .toast {
       position: fixed; bottom: 16px; right: 16px; background: #1e293b; color: var(--text);
       border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 0.85rem;
@@ -352,6 +375,37 @@
 
       <div class="card">
         <div class="card-title">
+          <span>Эквалайзер и тембрблок (PipeWire)</span>
+          <label class="switch" title="Включить или отключить эквалайзер">
+            <input id="eqEnabledToggle" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div id="eqPresetsGrid" class="display-grid">
+          <button class="btn sm js-eq-preset" data-preset="flat">Нейтральный</button>
+          <button class="btn sm js-eq-preset" data-preset="loudness">Тонкомпенсация</button>
+          <button class="btn sm js-eq-preset" data-preset="bass">Бас / Улица</button>
+          <button class="btn sm js-eq-preset" data-preset="voice">Ночь / Диалоги</button>
+        </div>
+        <div class="vol-row">
+          <span class="sub" style="min-width:96px;">Бас (105 Гц)</span>
+          <input id="eqBassSlider" type="range" min="-12" max="12" step="0.5" value="0" />
+          <div id="eqBassVal" class="vol-val">0.0 dB</div>
+        </div>
+        <div class="vol-row">
+          <span class="sub" style="min-width:96px;">Середина (1 кГц)</span>
+          <input id="eqMidSlider" type="range" min="-12" max="12" step="0.5" value="0" />
+          <div id="eqMidVal" class="vol-val">0.0 dB</div>
+        </div>
+        <div class="vol-row">
+          <span class="sub" style="min-width:96px;">Верх (8 кГц)</span>
+          <input id="eqTrebleSlider" type="range" min="-12" max="12" step="0.5" value="0" />
+          <div id="eqTrebleVal" class="vol-val">0.0 dB</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
           <span>Источники звука (откуда принимаем)</span>
           <span class="sub">Выбирайте источник или отключайте лишние</span>
         </div>
@@ -364,6 +418,33 @@
           <span id="btConnCount" class="badge">0 подключено</span>
         </div>
         <div id="btList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Гостевая карточка (QR-код подключения)</span>
+          <span class="sub">Ищите <b>HiFi-Receiver</b> в Bluetooth / AirPlay / Spotify / DLNA</span>
+        </div>
+        <div class="qr-grid">
+          <div class="qr-card">
+            <div style="font-weight:700; font-size:0.9rem;">Открыть пульт / экран</div>
+            <img id="qrPanelImg" class="qr-img" alt="QR пульта" />
+            <div class="row-actions">
+              <button id="qrModePanelBtn" class="btn sm primary" type="button">Пульт</button>
+              <button id="qrModeNpBtn" class="btn sm" type="button">Сейчас играет</button>
+            </div>
+          </div>
+          <div class="qr-card">
+            <div style="font-weight:700; font-size:0.9rem;">Гостевой Wi-Fi</div>
+            <img id="qrWifiImg" class="qr-img" alt="QR Wi-Fi" style="display:none;" />
+            <div id="qrWifiPlaceholder" class="sub">Укажите SSID и пароль для QR</div>
+            <div style="display:flex; flex-direction:column; gap:6px; width:100%;">
+              <input id="wifiSsidInput" class="input-text" style="min-width:0;" type="text" placeholder="Имя Wi-Fi (SSID)" />
+              <input id="wifiPassInput" class="input-text" style="min-width:0;" type="password" placeholder="Пароль Wi-Fi" />
+              <button id="saveWifiQrBtn" class="btn sm primary" type="button">Сформировать QR Wi-Fi</button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -403,6 +484,18 @@
         </div>
         <input id="radioFilter" class="input-text" type="text" placeholder="Поиск станции..." />
         <div id="radioList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Музыка на диске (/mnt/nvme)</span>
+          <div class="row-actions">
+            <button id="filesUpBtn" class="btn sm" disabled>← Наверх</button>
+            <button id="reloadFilesBtn" class="btn sm">Обновить</button>
+          </div>
+        </div>
+        <div id="filesBreadcrumb" class="sub">/mnt/nvme</div>
+        <div id="filesList" class="list"></div>
       </div>
     </div>
 
@@ -586,6 +679,25 @@
       logTitle: document.getElementById("logTitle"),
       logBox: document.getElementById("logBox"),
       closeLogBtn: document.getElementById("closeLogBtn"),
+      eqEnabledToggle: document.getElementById("eqEnabledToggle"),
+      eqBassSlider: document.getElementById("eqBassSlider"),
+      eqBassVal: document.getElementById("eqBassVal"),
+      eqMidSlider: document.getElementById("eqMidSlider"),
+      eqMidVal: document.getElementById("eqMidVal"),
+      eqTrebleSlider: document.getElementById("eqTrebleSlider"),
+      eqTrebleVal: document.getElementById("eqTrebleVal"),
+      qrPanelImg: document.getElementById("qrPanelImg"),
+      qrModePanelBtn: document.getElementById("qrModePanelBtn"),
+      qrModeNpBtn: document.getElementById("qrModeNpBtn"),
+      qrWifiImg: document.getElementById("qrWifiImg"),
+      qrWifiPlaceholder: document.getElementById("qrWifiPlaceholder"),
+      wifiSsidInput: document.getElementById("wifiSsidInput"),
+      wifiPassInput: document.getElementById("wifiPassInput"),
+      saveWifiQrBtn: document.getElementById("saveWifiQrBtn"),
+      filesUpBtn: document.getElementById("filesUpBtn"),
+      reloadFilesBtn: document.getElementById("reloadFilesBtn"),
+      filesBreadcrumb: document.getElementById("filesBreadcrumb"),
+      filesList: document.getElementById("filesList"),
       toast: document.getElementById("toast"),
     };
 
@@ -603,6 +715,8 @@
     let draggingVolume = false;
     let toastTimer = null;
     let allStations = [];
+    let currentFilesPath = "";
+    let filesParentPath = null;
 
     function showToast(msg) {
       els.toast.textContent = msg;
@@ -634,7 +748,10 @@
         pane.classList.toggle("hidden", pane.id !== `tab-${tabId}`);
       }
       localStorage.setItem("hifi_active_tab", tabId);
-      if (tabId === "media" && allStations.length === 0) loadRadio();
+      if (tabId === "media") {
+        if (allStations.length === 0) loadRadio();
+        loadFiles(currentFilesPath);
+      }
       if (tabId === "system") loadSystem();
     }
     for (const b of document.querySelectorAll(".tab-btn")) {
@@ -1194,6 +1311,191 @@
       } catch (err) { showToast(`Звонок: ${err.message}`); }
       finally { els.chimeBtn.disabled = false; }
     });
+
+    // Equalizer
+    function renderEq(eq) {
+      els.eqEnabledToggle.checked = Boolean(eq.enabled);
+      els.eqBassSlider.value = String(eq.bass ?? 0);
+      els.eqMidSlider.value = String(eq.mid ?? 0);
+      els.eqTrebleSlider.value = String(eq.treble ?? 0);
+      els.eqBassVal.textContent = `${Number(eq.bass ?? 0).toFixed(1)} dB`;
+      els.eqMidVal.textContent = `${Number(eq.mid ?? 0).toFixed(1)} dB`;
+      els.eqTrebleVal.textContent = `${Number(eq.treble ?? 0).toFixed(1)} dB`;
+      for (const b of document.querySelectorAll(".js-eq-preset")) {
+        b.className = b.dataset.preset === eq.preset ? "btn sm primary js-eq-preset" : "btn sm js-eq-preset";
+      }
+    }
+    async function loadEq() {
+      try {
+        const r = await api("/api/eq");
+        if (r.eq) renderEq(r.eq);
+      } catch (_e) {}
+    }
+    async function saveEq(payload) {
+      try {
+        const r = await api("/api/eq", "POST", payload);
+        if (r.eq) renderEq(r.eq);
+        showToast(r.eq && r.eq.live_applied ? "Эквалайзер применён в реальном времени" : "Эквалайзер сохранён");
+      } catch (err) { showToast(`EQ: ${err.message}`); }
+    }
+    for (const b of document.querySelectorAll(".js-eq-preset")) {
+      b.addEventListener("click", () => saveEq({ preset: b.dataset.preset, enabled: true }));
+    }
+    els.eqEnabledToggle.addEventListener("change", () => saveEq({ enabled: els.eqEnabledToggle.checked }));
+    for (const [sl, lbl] of [
+      [els.eqBassSlider, els.eqBassVal],
+      [els.eqMidSlider, els.eqMidVal],
+      [els.eqTrebleSlider, els.eqTrebleVal],
+    ]) {
+      sl.addEventListener("input", () => { lbl.textContent = `${Number(sl.value).toFixed(1)} dB`; });
+      sl.addEventListener("change", () => saveEq({
+        bass: Number(els.eqBassSlider.value),
+        mid: Number(els.eqMidSlider.value),
+        treble: Number(els.eqTrebleSlider.value),
+        enabled: true,
+      }));
+    }
+    loadEq();
+
+    // Guest QR Cards
+    function setPanelQr(pathSuffix) {
+      const url = `${location.origin}${pathSuffix}`;
+      els.qrPanelImg.src = `/api/qr?text=${encodeURIComponent(url)}`;
+      els.qrModePanelBtn.className = pathSuffix === "/" ? "btn sm primary" : "btn sm";
+      els.qrModeNpBtn.className = pathSuffix === "/now-playing" ? "btn sm primary" : "btn sm";
+    }
+    els.qrModePanelBtn.addEventListener("click", () => setPanelQr("/"));
+    els.qrModeNpBtn.addEventListener("click", () => setPanelQr("/now-playing"));
+    setPanelQr("/");
+
+    function updateWifiQr() {
+      const ssid = els.wifiSsidInput.value.trim();
+      const pass = els.wifiPassInput.value;
+      if (!ssid) {
+        els.qrWifiImg.style.display = "none";
+        els.qrWifiPlaceholder.style.display = "block";
+        return;
+      }
+      const esc = (s) => s.replace(/([\\;,:])/g, "\\$1");
+      const wifiPayload = `WIFI:T:WPA;S:${esc(ssid)};P:${esc(pass)};;`;
+      els.qrWifiImg.src = `/api/qr?text=${encodeURIComponent(wifiPayload)}`;
+      els.qrWifiImg.style.display = "block";
+      els.qrWifiPlaceholder.style.display = "none";
+    }
+    try {
+      const savedWifi = JSON.parse(localStorage.getItem("hifi_guest_wifi") || "{}");
+      if (savedWifi.ssid) els.wifiSsidInput.value = savedWifi.ssid;
+      if (savedWifi.pass) els.wifiPassInput.value = savedWifi.pass;
+    } catch (_e) {}
+    updateWifiQr();
+    els.saveWifiQrBtn.addEventListener("click", () => {
+      localStorage.setItem("hifi_guest_wifi", JSON.stringify({
+        ssid: els.wifiSsidInput.value.trim(),
+        pass: els.wifiPassInput.value,
+      }));
+      updateWifiQr();
+      showToast("QR для Wi-Fi обновлён");
+    });
+
+    // NVMe File Browser & Kodi Queue
+    async function loadFiles(relPath = "") {
+      try {
+        const r = await api(`/api/files?path=${encodeURIComponent(relPath)}`);
+        currentFilesPath = r.path || "";
+        filesParentPath = r.parent;
+        els.filesUpBtn.disabled = filesParentPath === null;
+        els.filesBreadcrumb.textContent = currentFilesPath ? `/mnt/nvme/${currentFilesPath}` : "/mnt/nvme";
+        els.filesList.replaceChildren();
+        if (!r.available) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = "Диск /mnt/nvme недоступен (появится при подключении платы)";
+          els.filesList.appendChild(empty);
+          return;
+        }
+        if ((r.dirs || []).length === 0 && (r.files || []).length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = "Папка пуста";
+          els.filesList.appendChild(empty);
+          return;
+        }
+        for (const d of r.dirs || []) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          main.style.cursor = "pointer";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `📁 ${d.name}`;
+          main.appendChild(title);
+          main.addEventListener("click", () => loadFiles(d.rel_path));
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const playDir = document.createElement("button");
+          playDir.className = "btn sm primary";
+          playDir.textContent = "▶ Папку";
+          playDir.addEventListener("click", async () => {
+            await api("/api/files/play", "POST", { path: d.rel_path, mode: "replace" });
+            showToast(`Играет папка: ${d.name}`);
+            refresh();
+          });
+          const qDir = document.createElement("button");
+          qDir.className = "btn sm";
+          qDir.textContent = "+ Очередь";
+          qDir.addEventListener("click", async () => {
+            await api("/api/files/play", "POST", { path: d.rel_path, mode: "queue" });
+            showToast(`В очередь: ${d.name}`);
+          });
+          actions.appendChild(playDir);
+          actions.appendChild(qDir);
+          row.appendChild(main);
+          row.appendChild(actions);
+          els.filesList.appendChild(row);
+        }
+        for (const f of r.files || []) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `🎵 ${f.name}`;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          meta.textContent = `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
+          main.appendChild(title);
+          main.appendChild(meta);
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const playFile = document.createElement("button");
+          playFile.className = "btn sm primary";
+          playFile.textContent = "▶";
+          playFile.addEventListener("click", async () => {
+            await api("/api/files/play", "POST", { path: f.rel_path, mode: "replace" });
+            showToast(`Играет: ${f.name}`);
+            refresh();
+          });
+          const qFile = document.createElement("button");
+          qFile.className = "btn sm";
+          qFile.textContent = "+ Очередь";
+          qFile.addEventListener("click", async () => {
+            await api("/api/files/play", "POST", { path: f.rel_path, mode: "queue" });
+            showToast(`Добавлено в очередь: ${f.name}`);
+          });
+          actions.appendChild(playFile);
+          actions.appendChild(qFile);
+          row.appendChild(main);
+          row.appendChild(actions);
+          els.filesList.appendChild(row);
+        }
+      } catch (err) { showToast(`Файлы: ${err.message}`); }
+    }
+    els.filesUpBtn.addEventListener("click", () => {
+      if (filesParentPath !== null) loadFiles(filesParentPath);
+    });
+    els.reloadFilesBtn.addEventListener("click", () => loadFiles(currentFilesPath));
 
     refresh();
     setInterval(refresh, 2000);

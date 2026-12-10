@@ -330,6 +330,108 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             kodi_srv.shutdown()
             kodi_srv.server_close()
 
+    def test_eq_nvme_browser_and_qr_endpoints(self):
+        music_dir = os.path.join(self.tmpdir.name, "nvme")
+        os.makedirs(os.path.join(music_dir, "Rock"), exist_ok=True)
+        os.makedirs(os.path.join(music_dir, "aerials-cache"), exist_ok=True)
+        with open(os.path.join(music_dir, "Rock", "song.flac"), "wb") as fh:
+            fh.write(b"fLaC" + b"\x00" * 1024)
+        with open(os.path.join(music_dir, "readme.txt"), "w", encoding="utf-8") as fh:
+            fh.write("ignore non-audio")
+
+        eq_prefs = os.path.join(self.tmpdir.name, "eq.json")
+        eq_conf = os.path.join(self.tmpdir.name, "20-hifi-eq.conf")
+
+        kodi_calls = []
+
+        class KodiHandler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                kodi_calls.append(body)
+                resp = json.dumps({"jsonrpc": "2.0", "id": body.get("id", 1), "result": "OK"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(resp)))
+                self.end_headers()
+                self.wfile.write(resp)
+
+        kodi_srv = ThreadingHTTPServer(("127.0.0.1", 0), KodiHandler)
+        threading.Thread(target=kodi_srv.serve_forever, daemon=True).start()
+        kodi_url = f"http://127.0.0.1:{kodi_srv.server_address[1]}/jsonrpc"
+
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            kodi_url=kodi_url,
+            music_dir=music_dir,
+            eq_prefs_path=eq_prefs,
+            eq_conf_path=eq_conf,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            # 1. EQ preset + custom + disable
+            code, eq_res = _http_req(f"{web_url}/api/eq", "POST", {"preset": "bass"})
+            self.assertEqual(code, 200)
+            self.assertEqual(eq_res["eq"]["bass"], 5.5)
+            with open(eq_conf, "r", encoding="utf-8") as fh:
+                conf_txt = fh.read()
+            self.assertIn('"Gain" = 5.5', conf_txt)
+            self.assertIn("hifi_eq_sink", conf_txt)
+
+            code, eq_res2 = _http_req(f"{web_url}/api/eq", "POST", {"enabled": False})
+            self.assertEqual(code, 200)
+            with open(eq_conf, "r", encoding="utf-8") as fh:
+                self.assertIn('"Gain" = 0.0', fh.read())
+
+            # 2. NVMe music browser + traversal block + queue
+            code, ls_root = _http_req(f"{web_url}/api/files")
+            self.assertEqual(code, 200)
+            self.assertEqual([d["name"] for d in ls_root["dirs"]], ["Rock"])
+            self.assertEqual(ls_root["files"], [])
+
+            code, ls_rock = _http_req(f"{web_url}/api/files?path=Rock")
+            self.assertEqual(code, 200)
+            self.assertEqual([f["name"] for f in ls_rock["files"]], ["song.flac"])
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                _http_req(f"{web_url}/api/files?path=../../etc")
+            self.assertEqual(ctx.exception.code, 400)
+
+            code, q_res = _http_req(f"{web_url}/api/files/play", "POST", {"path": "Rock/song.flac", "mode": "queue"})
+            self.assertEqual(code, 200)
+            self.assertEqual(kodi_calls[-1]["method"], "Playlist.Add")
+
+            # 3. QR SVG generation (Receiver URL & Wi-Fi payload)
+            with urllib.request.urlopen(f"{web_url}/api/qr?text=http://192.168.1.129:8091/", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("image/svg+xml", resp.headers.get("Content-Type", ""))
+                svg = resp.read().decode("utf-8")
+                self.assertTrue(svg.startswith("<svg "))
+                self.assertIn("<rect ", svg)
+
+            with urllib.request.urlopen(f"{web_url}/api/qr?text=WIFI:T:WPA;S:MyHomeWiFi;P:SuperPass123;;", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("<svg ", resp.read().decode("utf-8"))
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            kodi_srv.shutdown()
+            kodi_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

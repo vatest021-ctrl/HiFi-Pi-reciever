@@ -454,6 +454,8 @@ class AudioArbiter:
             return None
         if "canberra" in app_low or "notification" in app_low:
             return None
+        if node_low.startswith("effect_output.") or "hifi_eq" in node_low:
+            return None
 
         if node_low.startswith("bluez_input.") or props.get("device.api") == "bluez5":
             return "bluetooth"

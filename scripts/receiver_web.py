@@ -30,11 +30,34 @@ ARBITER_API_URL = os.environ.get("ARBITER_API_URL", "http://127.0.0.1:3680").rst
 SMARTHOME_API_URL = os.environ.get("SMARTHOME_API_URL", "http://127.0.0.1:3681").rstrip("/")
 KODI_RPC_URL = os.environ.get("KODI_RPC_URL", "http://127.0.0.1:8080/jsonrpc")
 RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
+MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
+EQ_CONF_PATH = os.environ.get(
+    "HIFI_EQ_CONF_PATH",
+    os.path.expanduser("~/.config/pipewire/pipewire.conf.d/20-hifi-eq.conf"),
+)
+EQ_PREFS_PATH = os.environ.get(
+    "HIFI_EQ_PREFS_PATH",
+    os.path.expanduser("~/.local/state/hifi-receiver/eq.json"),
+)
 RECEIVER_WEB_HOST = os.environ.get("RECEIVER_WEB_HOST", "0.0.0.0")
 RECEIVER_WEB_PORT = int(os.environ.get("RECEIVER_WEB_PORT", "8091"))
 DISPLAY_MODE_BIN = os.environ.get("DISPLAY_MODE_BIN", "/usr/local/bin/display-mode")
 ALLOWED_DISPLAY_MODES = ("auto", "aerials", "kodi", "plasma", "headless")
 SAFE_ART_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+AUDIO_FILE_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".alac", ".wma", ".m3u", ".m3u8"}
+IGNORED_MUSIC_ROOT_DIRS = {"aerials-cache", "tts-cache", "lost+found", "smarthome"}
+EQ_PRESETS = {
+    "flat": {"label": "Нейтральный", "bass": 0.0, "mid": 0.0, "treble": 0.0},
+    "loudness": {"label": "Тонкомпенсация", "bass": 4.0, "mid": -1.5, "treble": 3.5},
+    "bass": {"label": "Бас / Улица", "bass": 5.5, "mid": -1.0, "treble": 2.5},
+    "voice": {"label": "Ночь / Диалоги", "bass": -4.0, "mid": 3.5, "treble": 1.0},
+}
+
+try:
+    from qr_svg import render_qr_svg
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from qr_svg import render_qr_svg
 ALLOWED_USER_SERVICES = (
     "audio-arbiter",
     "receiver-web",
@@ -386,6 +409,212 @@ def kodi_rpc_call(method, params=None, kodi_url=KODI_RPC_URL, timeout=2.5):
         return json.loads(raw) if raw.strip() else {}
 
 
+def _safe_subpath(root_dir, rel_path):
+    real_root = os.path.realpath(root_dir)
+    clean_rel = (rel_path or "").strip().lstrip("/\\")
+    target = os.path.realpath(os.path.join(real_root, clean_rel)) if clean_rel else real_root
+    if target != real_root and not target.startswith(real_root + os.sep):
+        raise ValueError("Path escapes music root")
+    norm_rel = "" if target == real_root else os.path.relpath(target, real_root)
+    return real_root, target, norm_rel
+
+
+def list_music_dir(music_dir=MUSIC_DIR, rel_path=""):
+    if not music_dir or not os.path.isdir(music_dir):
+        return {"available": False, "path": "", "parent": None, "dirs": [], "files": []}
+    real_root, target, norm_rel = _safe_subpath(music_dir, rel_path)
+    if not os.path.isdir(target):
+        raise ValueError("Directory not found")
+    parent = None
+    if norm_rel:
+        p = os.path.dirname(norm_rel)
+        parent = "" if p in (".", "") else p
+
+    dirs = []
+    files = []
+    for name in sorted(os.listdir(target), key=lambda s: s.lower()):
+        if name.startswith("."):
+            continue
+        if not norm_rel and name in IGNORED_MUSIC_ROOT_DIRS:
+            continue
+        full = os.path.join(target, name)
+        rel_item = name if not norm_rel else os.path.join(norm_rel, name)
+        if os.path.isdir(full):
+            dirs.append({"name": name, "rel_path": rel_item})
+        elif os.path.isfile(full):
+            ext = os.path.splitext(name)[1].lower()
+            if ext in AUDIO_FILE_EXTS:
+                try:
+                    sz = round(os.path.getsize(full) / (1024 * 1024), 1)
+                except OSError:
+                    sz = 0.0
+                files.append({"name": name, "rel_path": rel_item, "ext": ext.lstrip("."), "size_mb": sz})
+    return {
+        "available": True,
+        "root": real_root,
+        "path": norm_rel,
+        "parent": parent,
+        "dirs": dirs,
+        "files": files,
+    }
+
+
+def render_pipewire_eq_conf(bass=0.0, mid=0.0, treble=0.0):
+    b = max(-12.0, min(12.0, float(bass)))
+    m = max(-12.0, min(12.0, float(mid)))
+    t = max(-12.0, min(12.0, float(treble)))
+    return f"""# PipeWire 3-band stereo parametric equalizer targeting 3.5mm Analog RK809
+context.modules = [
+  {{
+    name = libpipewire-module-filter-chain
+    args = {{
+      node.description = "HiFi-Receiver (3.5mm Analog + EQ)"
+      media.name       = "HiFi-Receiver EQ"
+      filter.graph = {{
+        nodes = [
+          {{ type = builtin name = eq_bass_l   label = bq_lowshelf  control = {{ "Freq" = 105.0  "Q" = 0.70 "Gain" = {b:.1f} }} }}
+          {{ type = builtin name = eq_bass_r   label = bq_lowshelf  control = {{ "Freq" = 105.0  "Q" = 0.70 "Gain" = {b:.1f} }} }}
+          {{ type = builtin name = eq_mid_l    label = bq_peaking   control = {{ "Freq" = 1000.0 "Q" = 1.20 "Gain" = {m:.1f} }} }}
+          {{ type = builtin name = eq_mid_r    label = bq_peaking   control = {{ "Freq" = 1000.0 "Q" = 1.20 "Gain" = {m:.1f} }} }}
+          {{ type = builtin name = eq_treble_l label = bq_highshelf control = {{ "Freq" = 8000.0 "Q" = 0.70 "Gain" = {t:.1f} }} }}
+          {{ type = builtin name = eq_treble_r label = bq_highshelf control = {{ "Freq" = 8000.0 "Q" = 0.70 "Gain" = {t:.1f} }} }}
+        ]
+        links = [
+          {{ output = "eq_bass_l:Out"   input = "eq_mid_l:In" }}
+          {{ output = "eq_mid_l:Out"    input = "eq_treble_l:In" }}
+          {{ output = "eq_bass_r:Out"   input = "eq_mid_r:In" }}
+          {{ output = "eq_mid_r:Out"    input = "eq_treble_r:In" }}
+        ]
+        inputs  = [ "eq_bass_l:In" "eq_bass_r:In" ]
+        outputs = [ "eq_treble_l:Out" "eq_treble_r:Out" ]
+      }}
+      capture.props = {{
+        node.name        = "hifi_eq_sink"
+        media.class      = "Audio/Sink"
+        audio.position   = [ "FL" "FR" ]
+        priority.session = 1800
+        session.suspend-timeout-seconds = 0
+      }}
+      playback.props = {{
+        node.name        = "effect_output.hifi_eq"
+        media.class      = "Audio/Stream"
+        audio.position   = [ "FL" "FR" ]
+        target.object    = "alsa_output.platform-sound.stereo-fallback"
+        node.passive     = true
+      }}
+    }}
+  }}
+]
+"""
+
+
+def load_eq_state(prefs_path=EQ_PREFS_PATH):
+    state = {"enabled": True, "preset": "flat", "bass": 0.0, "mid": 0.0, "treble": 0.0}
+    try:
+        with open(prefs_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        state["enabled"] = bool(data.get("enabled", True))
+        state["preset"] = str(data.get("preset", "custom"))
+        state["bass"] = max(-12.0, min(12.0, float(data.get("bass", 0.0))))
+        state["mid"] = max(-12.0, min(12.0, float(data.get("mid", 0.0))))
+        state["treble"] = max(-12.0, min(12.0, float(data.get("treble", 0.0))))
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        log.warning("Failed reading EQ prefs %s: %s", prefs_path, exc)
+    state["presets"] = EQ_PRESETS
+    return state
+
+
+def apply_eq_settings(
+    bass=None,
+    mid=None,
+    treble=None,
+    preset=None,
+    enabled=None,
+    prefs_path=EQ_PREFS_PATH,
+    conf_path=EQ_CONF_PATH,
+    restart_pw=False,
+):
+    cur = load_eq_state(prefs_path)
+    if enabled is not None:
+        cur["enabled"] = bool(enabled)
+    if preset and preset in EQ_PRESETS:
+        p = EQ_PRESETS[preset]
+        cur["preset"] = preset
+        cur["bass"], cur["mid"], cur["treble"] = p["bass"], p["mid"], p["treble"]
+    else:
+        if bass is not None:
+            cur["bass"] = round(max(-12.0, min(12.0, float(bass))), 1)
+            cur["preset"] = "custom"
+        if mid is not None:
+            cur["mid"] = round(max(-12.0, min(12.0, float(mid))), 1)
+            cur["preset"] = "custom"
+        if treble is not None:
+            cur["treble"] = round(max(-12.0, min(12.0, float(treble))), 1)
+            cur["preset"] = "custom"
+
+    os.makedirs(os.path.dirname(prefs_path), exist_ok=True)
+    tmp_p = f"{prefs_path}.tmp"
+    with open(tmp_p, "w", encoding="utf-8") as fh:
+        json.dump(
+            {k: cur[k] for k in ("enabled", "preset", "bass", "mid", "treble")},
+            fh,
+            indent=2,
+        )
+    os.replace(tmp_p, prefs_path)
+
+    b, m, t = (
+        (cur["bass"], cur["mid"], cur["treble"])
+        if cur["enabled"]
+        else (0.0, 0.0, 0.0)
+    )
+    os.makedirs(os.path.dirname(conf_path), exist_ok=True)
+    tmp_c = f"{conf_path}.tmp"
+    with open(tmp_c, "w", encoding="utf-8") as fh:
+        fh.write(render_pipewire_eq_conf(b, m, t))
+    os.replace(tmp_c, conf_path)
+
+    live_applied = False
+    if shutil.which("pw-dump") and shutil.which("pw-cli"):
+        try:
+            out = subprocess.check_output(["pw-dump", "Node"], text=True, stderr=subprocess.DEVNULL, timeout=3)
+            for obj in json.loads(out):
+                nname = ((obj.get("info") or {}).get("props") or {}).get("node.name")
+                if nname == "hifi_eq_sink":
+                    params_json = json.dumps(
+                        {
+                            "params": [
+                                "eq_bass_l:Gain", b, "eq_bass_r:Gain", b,
+                                "eq_mid_l:Gain", m, "eq_mid_r:Gain", m,
+                                "eq_treble_l:Gain", t, "eq_treble_r:Gain", t,
+                            ]
+                        }
+                    )
+                    res = subprocess.run(
+                        ["pw-cli", "set-param", str(obj["id"]), "Props", params_json],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=3,
+                    )
+                    live_applied = res.returncode == 0
+                    break
+        except Exception:
+            pass
+
+    if restart_pw and shutil.which("systemctl"):
+        subprocess.run(
+            ["systemctl", "--user", "restart", "pipewire", "pipewire-pulse", "wireplumber"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=10,
+        )
+
+    cur["live_applied"] = live_applied
+    cur["presets"] = EQ_PRESETS
+    return cur
+
+
 def make_web_handler(
     arbiter_url=ARBITER_API_URL,
     smarthome_url=SMARTHOME_API_URL,
@@ -393,6 +622,9 @@ def make_web_handler(
     display_bin=DISPLAY_MODE_BIN,
     kodi_url=KODI_RPC_URL,
     radio_dir=RADIO_DIR,
+    music_dir=MUSIC_DIR,
+    eq_prefs_path=EQ_PREFS_PATH,
+    eq_conf_path=EQ_CONF_PATH,
 ):
     resolved_dir = web_dir or resolve_web_dir()
 
@@ -538,6 +770,35 @@ def make_web_handler(
                 stations = parse_radio_stations(radio_dir)
                 self._send_json(200, {"ok": True, "radio_dir": radio_dir, "stations": stations})
                 return
+            if path == "/api/files":
+                params = urllib.parse.parse_qs(query_str)
+                rel = (params.get("path") or [""])[0]
+                try:
+                    listing = list_music_dir(music_dir, rel)
+                    self._send_json(200, {"ok": True, **listing})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            if path == "/api/eq":
+                self._send_json(200, {"ok": True, "eq": load_eq_state(eq_prefs_path)})
+                return
+            if path == "/api/qr":
+                params = urllib.parse.parse_qs(query_str)
+                text = (params.get("text") or [""])[0]
+                if not text:
+                    self._send_json(400, {"ok": False, "error": "Missing text parameter"})
+                    return
+                try:
+                    svg = render_qr_svg(text).encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "image/svg+xml; charset=utf-8")
+                    self.send_header("Cache-Control", "max-age=300")
+                    self.send_header("Content-Length", str(len(svg)))
+                    self.end_headers()
+                    self.wfile.write(svg)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
             self._send_json(404, {"error": "Not found"})
 
         def do_POST(self):
@@ -630,6 +891,52 @@ def make_web_handler(
                     self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
                 return
 
+            if path == "/api/files/play":
+                rel = str(body.get("path", "")).strip()
+                mode = str(body.get("mode", "replace")).strip()
+                if mode not in ("replace", "queue"):
+                    self._send_json(400, {"ok": False, "error": "Unsupported mode"})
+                    return
+                try:
+                    _root, full_path, _norm = _safe_subpath(music_dir, rel)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                if not os.path.exists(full_path):
+                    self._send_json(404, {"ok": False, "error": "File or folder not found"})
+                    return
+                item = {"directory": full_path} if os.path.isdir(full_path) else {"file": full_path}
+                if mode == "replace":
+                    forward_arbiter("/sources/select", "POST", {"source": "kodi"}, arbiter_url=arbiter_url, timeout=3.0)
+                    method = "Player.Open"
+                    params = {"item": item}
+                else:
+                    method = "Playlist.Add"
+                    params = {"playlistid": 0, "item": item}
+                try:
+                    res = kodi_rpc_call(method, params=params, kodi_url=kodi_url)
+                    self._send_json(200, {"ok": True, "result": res.get("result"), "mode": mode})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
+                return
+
+            if path == "/api/eq":
+                try:
+                    eq_state = apply_eq_settings(
+                        bass=body.get("bass"),
+                        mid=body.get("mid"),
+                        treble=body.get("treble"),
+                        preset=body.get("preset"),
+                        enabled=body.get("enabled"),
+                        prefs_path=eq_prefs_path,
+                        conf_path=eq_conf_path,
+                        restart_pw=bool(body.get("restart_pw", False)),
+                    )
+                    self._send_json(200, {"ok": True, "eq": eq_state})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
             if path == "/api/display":
                 mode = str(body.get("mode", "")).strip()
                 ok, msg = set_display_mode(mode, display_bin=display_bin)
@@ -654,6 +961,9 @@ def create_server(
     display_bin=DISPLAY_MODE_BIN,
     kodi_url=KODI_RPC_URL,
     radio_dir=RADIO_DIR,
+    music_dir=MUSIC_DIR,
+    eq_prefs_path=EQ_PREFS_PATH,
+    eq_conf_path=EQ_CONF_PATH,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -662,6 +972,9 @@ def create_server(
         display_bin=display_bin,
         kodi_url=kodi_url,
         radio_dir=radio_dir,
+        music_dir=music_dir,
+        eq_prefs_path=eq_prefs_path,
+        eq_conf_path=eq_conf_path,
     )
     return ThreadingHTTPServer((host, port), handler)
 
