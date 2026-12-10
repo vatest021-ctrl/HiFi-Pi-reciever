@@ -3,15 +3,15 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-  <title>HiFi-Receiver — Управление звуком</title>
+  <title>HiFi-Receiver — Центр управления</title>
   <style>
     :root {
-      --bg: #0d1117;
-      --card: #161b22;
-      --card-2: #1c222b;
-      --border: #2b3240;
-      --text: #eef2f6;
-      --muted: #8d97a6;
+      --bg: #0b0f17;
+      --card: #151b26;
+      --card-2: #1c2433;
+      --border: #2b3547;
+      --text: #eef2f7;
+      --muted: #8e9aaf;
       --accent: #38bdf8;
       --green: #22c55e;
       --amber: #f59e0b;
@@ -22,37 +22,88 @@
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top, #141c28 0%, var(--bg) 55%);
+      background: radial-gradient(circle at top, #141e2e 0%, var(--bg) 55%);
       color: var(--text);
       min-height: 100vh;
-      padding: 16px;
+      padding: 14px 14px 36px;
     }
     .container {
-      max-width: 780px;
+      max-width: 880px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
     .header {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
-      padding: 4px 2px;
+      gap: 10px;
     }
-    h1 {
-      margin: 0;
-      font-size: 1.35rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
+    h1 { margin: 0; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { color: var(--muted); font-size: 0.85rem; }
+
+    /* Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 14px;
+      position: sticky;
+      top: 8px;
+      z-index: 20;
+      backdrop-filter: blur(12px);
     }
-    .sub {
+    @media (max-width: 600px) {
+      .tabs { grid-template-columns: repeat(2, 1fr); }
+    }
+    .tab-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
       color: var(--muted);
-      font-size: 0.88rem;
-      margin-top: 2px;
+      padding: 9px 10px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
     }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+      color: #e0f2fe;
+    }
+
+    /* Mini player bar */
+    .mini-player {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(21, 27, 38, 0.95));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    .mini-art {
+      width: 52px;
+      height: 52px;
+      border-radius: 10px;
+      object-fit: cover;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .mini-info { flex: 1; min-width: 0; }
+    .mini-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-meta { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mini-ctrl { display: flex; gap: 6px; flex-shrink: 0; }
+
     .card {
       background: var(--card);
       border: 1px solid var(--border);
@@ -60,15 +111,16 @@
       padding: 16px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 12px;
     }
     .card-title {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       font-size: 1rem;
-      font-weight: 600;
+      font-weight: 700;
     }
     .badge {
       display: inline-flex;
@@ -76,8 +128,8 @@
       gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
+      font-size: 0.76rem;
+      font-weight: 700;
       background: var(--card-2);
       color: var(--muted);
       border: 1px solid var(--border);
@@ -93,15 +145,17 @@
       border: 1px solid var(--border);
       background: var(--card-2);
       color: var(--text);
-      padding: 8px 14px;
+      padding: 8px 13px;
       border-radius: 10px;
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+      text-decoration: none;
+      transition: border-color 0.15s, background 0.15s, opacity 0.15s;
     }
     .btn:hover:not(:disabled) { border-color: var(--accent); }
     .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.sm { padding: 5px 10px; font-size: 0.8rem; }
     .btn.primary { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
     .btn.danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #fecaca; }
     .btn.success { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #bbf7d0; }
@@ -117,131 +171,99 @@
       background: var(--card-2);
       border: 1px solid var(--border);
     }
-    .leader-name {
-      font-size: 1.05rem;
-      font-weight: 700;
-    }
-
-    .vol-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-    input[type="range"] {
-      flex: 1;
-      accent-color: var(--accent);
-      height: 6px;
-      cursor: pointer;
-    }
-    .vol-val {
-      min-width: 46px;
-      text-align: right;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 12px 14px;
-      border-radius: 12px;
-      background: var(--card-2);
-      border: 1px solid var(--border);
-    }
-    .item-main {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      min-width: 0;
-    }
-    .item-title {
-      font-weight: 600;
-      font-size: 0.96rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .item-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-
-    .switch {
-      position: relative;
-      display: inline-block;
-      width: 50px;
-      height: 28px;
-      flex-shrink: 0;
-    }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute;
-      inset: 0;
-      background: #333b4a;
-      border-radius: 999px;
-      cursor: pointer;
-      transition: 0.2s;
-    }
-    .slider::before {
-      content: "";
-      position: absolute;
-      width: 22px;
-      height: 22px;
-      left: 3px;
-      top: 3px;
-      border-radius: 50%;
-      background: #fff;
-      transition: 0.2s;
-    }
-    .switch input:checked + .slider { background: var(--green); }
-    .switch input:checked + .slider::before { transform: translateX(22px); }
-
-    .display-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-    .row-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
+    .vol-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); cursor: pointer; }
+    .vol-val { min-width: 44px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
     .input-text {
       flex: 1;
-      min-width: 180px;
+      min-width: 160px;
       background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 8px 12px;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
-    .toast {
-      position: fixed;
-      bottom: 16px;
-      right: 16px;
-      background: #1f2937;
+    .input-time {
+      background: var(--bg);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 0.86rem;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
-      max-width: 340px;
+      border-radius: 8px;
+      padding: 5px 8px;
+      font-size: 0.85rem;
+    }
+
+    .list { display: flex; flex-direction: column; gap: 9px; }
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 13px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .item-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+    .item-title { font-weight: 600; font-size: 0.94rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .item-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--muted); font-size: 0.78rem; }
+    .row-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+    .switch { position: relative; display: inline-block; width: 48px; height: 26px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; background: #333b4a; border-radius: 999px; cursor: pointer; transition: 0.2s;
+    }
+    .slider::before {
+      content: ""; position: absolute; width: 20px; height: 20px; left: 3px; top: 3px;
+      border-radius: 50%; background: #fff; transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--green); }
+    .switch input:checked + .slider::before { transform: translateX(22px); }
+
+    .display-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 62px);
+      gap: 8px;
+      justify-content: center;
+      padding: 6px 0;
+    }
+    .dpad .btn { height: 46px; padding: 0; font-size: 1rem; }
+
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .metric-box {
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+    }
+    .metric-label { color: var(--muted); font-size: 0.76rem; }
+    .metric-val { font-size: 1.2rem; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+    .log-box {
+      background: #070a0f;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.76rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      max-height: 260px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    .tab-pane.hidden { display: none; }
+    .toast {
+      position: fixed; bottom: 16px; right: 16px; background: #1e293b; color: var(--text);
+      border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 0.85rem;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 340px; z-index: 50;
     }
     .toast.show { opacity: 1; }
   </style>
@@ -251,131 +273,246 @@
     <div class="header">
       <div>
         <h1>HiFi-Receiver</h1>
-        <div class="sub">Управление источниками, выходом 3.5 мм и экраном</div>
+        <div class="sub">Orange Pi 3B · 3.5mm Analog RK809 · Центр управления</div>
       </div>
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-        <a href="/now-playing" class="btn primary" style="text-decoration:none;">Сейчас играет (4 темы)</a>
-        <span id="btThrottleBadge" class="badge" style="display:none;">BT активен: загрузки ограничены</span>
+        <a href="/now-playing" class="btn primary">Экран «Сейчас играет» (4 темы)</a>
+        <a id="grabberLink" href="#" target="_blank" class="btn">Загрузчик (:8090)</a>
+        <span id="btThrottleBadge" class="badge warn" style="display:none;">BT: загрузки ограничены</span>
         <span id="connBadge" class="badge">Подключение...</span>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-title">
-        <span>Активный канал сейчас</span>
-        <button id="releaseBtn" class="btn danger" disabled>Освободить канал</button>
+    <!-- Sticky mini player -->
+    <div class="mini-player">
+      <img id="miniArt" class="mini-art" alt="" />
+      <div class="mini-info">
+        <div id="miniTitle" class="mini-title">Ничего не играет</div>
+        <div id="miniMeta" class="mini-meta">Канал свободен</div>
       </div>
-      <div class="leader-box">
-        <div>
-          <div id="leaderLabel" class="leader-name">Канал свободен</div>
-          <div id="leaderHint" class="sub">Любой включённый источник может начать воспроизведение</div>
+      <div class="mini-ctrl">
+        <button class="btn sm js-mini-ctrl" data-act="previous" title="Предыдущий">⏮</button>
+        <button class="btn sm primary js-mini-ctrl" data-act="play_pause" title="Пауза / Плей">⏯</button>
+        <button class="btn sm js-mini-ctrl" data-act="next" title="Следующий">⏭</button>
+      </div>
+    </div>
+
+    <!-- Navigation tabs -->
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="audio">Пульт и Звук</button>
+      <button class="tab-btn" data-tab="media">Медиа и Радио</button>
+      <button class="tab-btn" data-tab="home">Умный дом и ТВ</button>
+      <button class="tab-btn" data-tab="system">Система и Логи</button>
+    </div>
+
+    <!-- TAB 1: AUDIO & SOURCES -->
+    <div id="tab-audio" class="tab-pane list">
+      <div class="card">
+        <div class="card-title">
+          <span>Активный канал</span>
+          <button id="releaseBtn" class="btn danger" disabled>Освободить канал</button>
         </div>
-        <span id="leaderBadge" class="badge">Ожидание</span>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Выход звука: 3.5mm Jack (Analog RK809)</span>
-        <span id="outputBadge" class="badge ok">Включён</span>
-      </div>
-      <div class="item">
-        <div class="item-main">
-          <div class="item-title">Линейный / наушниковый выход (3.5 мм)</div>
-          <div class="item-meta">Единственный активный аудиовыход платы</div>
+        <div class="leader-box">
+          <div>
+            <div id="leaderLabel" style="font-weight:700; font-size:1.02rem;">Канал свободен</div>
+            <div id="leaderHint" class="sub">Любой включённый источник может начать воспроизведение</div>
+          </div>
+          <span id="leaderBadge" class="badge">Ожидание</span>
         </div>
-        <label class="switch" title="Включить или отключить 3.5mm выход">
-          <input id="outputToggle" type="checkbox" checked />
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="vol-row">
-        <button id="volDownBtn" class="btn" type="button">-5%</button>
-        <input id="volumeSlider" type="range" min="0" max="100" value="90" />
-        <button id="volUpBtn" class="btn" type="button">+5%</button>
-        <div id="volumeLabel" class="vol-val">90%</div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Источники звука (откуда принимаем)</span>
-        <span class="sub">Отключённый источник блокируется</span>
-      </div>
-      <div id="sourcesList" class="list"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Bluetooth-устройства</span>
-        <span id="btConnCount" class="badge">0 подключено</span>
-      </div>
-      <div id="btList" class="list"></div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Умный дом (SmartLife / HA), ТВ и проектор</span>
-        <span id="ampBadge" class="badge">Усилитель: —</span>
       </div>
 
-      <div class="item">
-        <div class="item-main">
-          <div class="item-title">Ночной лимит громкости</div>
-          <div id="nightMeta" class="item-meta">Потолок 45% (23:00 – 08:00)</div>
+      <div class="card">
+        <div class="card-title">
+          <span>Выход звука: 3.5mm Jack (Analog RK809)</span>
+          <span id="outputBadge" class="badge ok">Включён</span>
         </div>
-        <div class="row-actions">
-          <button id="nightForceBtn" class="btn" type="button">Сейчас: Авто</button>
-          <label class="switch" title="Ночное ограничение по расписанию">
+        <div class="item">
+          <div class="item-main">
+            <div class="item-title">Линейный / наушниковый выход (3.5 мм)</div>
+            <div class="item-meta">Единственный активный аудиовыход платы</div>
+          </div>
+          <label class="switch" title="Включить или отключить 3.5mm выход">
+            <input id="outputToggle" type="checkbox" checked />
+            <span class="slider"></span>
+          </label>
+        </div>
+        <div class="vol-row">
+          <button id="volDownBtn" class="btn sm" type="button">-5%</button>
+          <input id="volumeSlider" type="range" min="0" max="100" value="90" />
+          <button id="volUpBtn" class="btn sm" type="button">+5%</button>
+          <div id="volumeLabel" class="vol-val">90%</div>
+        </div>
+        <div class="display-grid">
+          <button class="btn sm js-vol-preset" data-pct="15">15% Тихо</button>
+          <button class="btn sm js-vol-preset" data-pct="40">40% Фон</button>
+          <button class="btn sm js-vol-preset" data-pct="70">70% Музыка</button>
+          <button class="btn sm js-vol-preset" data-pct="90">90% Макс</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Источники звука (откуда принимаем)</span>
+          <span class="sub">Выбирайте источник или отключайте лишние</span>
+        </div>
+        <div id="sourcesList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Bluetooth-устройства</span>
+          <span id="btConnCount" class="badge">0 подключено</span>
+        </div>
+        <div id="btList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: KODI REMOTE & RADIO -->
+    <div id="tab-media" class="tab-pane list hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Пульт Kodi</span>
+          <div class="row-actions">
+            <button class="btn sm js-kodi-btn" data-act="scan_audio">Обновить медиатеку</button>
+            <button class="btn sm primary js-kodi-btn" data-act="home">Домой</button>
+          </div>
+        </div>
+        <div class="dpad">
+          <div></div>
+          <button class="btn js-kodi-btn" data-act="up">▲</button>
+          <div></div>
+          <button class="btn js-kodi-btn" data-act="left">◄</button>
+          <button class="btn primary js-kodi-btn" data-act="select">OK</button>
+          <button class="btn js-kodi-btn" data-act="right">►</button>
+          <button class="btn sm js-kodi-btn" data-act="back">Назад</button>
+          <button class="btn js-kodi-btn" data-act="down">▼</button>
+          <button class="btn sm js-kodi-btn" data-act="context">Меню</button>
+        </div>
+        <div class="display-grid" style="justify-content:center;">
+          <button class="btn sm js-kodi-btn" data-act="play_pause">⏯ Плей/Пауза</button>
+          <button class="btn sm danger js-kodi-btn" data-act="stop">⏹ Стоп</button>
+          <button class="btn sm js-kodi-btn" data-act="vol_down">Kodi -</button>
+          <button class="btn sm js-kodi-btn" data-act="vol_up">Kodi +</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Интернет-радио (/mnt/nvme/Radio)</span>
+          <button id="reloadRadioBtn" class="btn sm">Обновить список</button>
+        </div>
+        <input id="radioFilter" class="input-text" type="text" placeholder="Поиск станции..." />
+        <div id="radioList" class="list"></div>
+      </div>
+    </div>
+
+    <!-- TAB 3: SMARTHOME, NIGHT MODE, TV/PROJECTOR & TTS -->
+    <div id="tab-home" class="tab-pane list hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Ночной лимит громкости</span>
+          <button id="nightForceBtn" class="btn sm" type="button">Сейчас: Авто</button>
+        </div>
+        <div class="item">
+          <div class="item-main">
+            <div class="item-title">Ограничение по расписанию</div>
+            <div id="nightMeta" class="item-meta">Потолок 45% (23:00 – 08:00)</div>
+          </div>
+          <label class="switch">
             <input id="nightEnabledToggle" type="checkbox" checked />
             <span class="slider"></span>
           </label>
         </div>
-      </div>
-      <div class="vol-row">
-        <span class="sub" style="min-width:98px;">Потолок ночью:</span>
-        <input id="nightMaxSlider" type="range" min="15" max="100" value="45" />
-        <div id="nightMaxLabel" class="vol-val">45%</div>
-      </div>
-
-      <div class="item">
-        <div class="item-main">
-          <div class="item-title">Питание усилителя (SmartLife / MQTT)</div>
-          <div id="ampMeta" class="item-meta">Автовключение по звуку</div>
+        <div class="vol-row">
+          <span class="sub">Потолок ночью:</span>
+          <input id="nightMaxSlider" type="range" min="15" max="100" value="45" />
+          <div id="nightMaxLabel" class="vol-val">45%</div>
         </div>
-        <div class="row-actions">
-          <button id="ampOnBtn" class="btn success" type="button">Вкл</button>
-          <button id="ampOffBtn" class="btn danger" type="button">Выкл</button>
-          <button id="ampAutoBtn" class="btn" type="button">Авто</button>
+        <div class="vol-row">
+          <span class="sub">Окно времени:</span>
+          <input id="nightStartInput" class="input-time" type="time" value="23:00" />
+          <span>—</span>
+          <input id="nightEndInput" class="input-time" type="time" value="08:00" />
+          <button id="saveNightScheduleBtn" class="btn sm primary" type="button">Сохранить время</button>
         </div>
       </div>
 
-      <div class="display-grid">
-        <button id="tvOnBtn" class="btn" type="button">ТВ Вкл (CEC)</button>
-        <button id="tvInputBtn" class="btn" type="button">ТВ Вход Pi (CEC)</button>
-        <button id="tvOffBtn" class="btn" type="button">ТВ Выкл (CEC)</button>
-        <button id="projOnBtn" class="btn" type="button">Проектор Вкл (IR)</button>
-        <button id="projOffBtn" class="btn" type="button">Проектор Выкл (IR)</button>
+      <div class="card">
+        <div class="card-title">
+          <span>Усилитель, ТВ и Проектор</span>
+          <span id="ampBadge" class="badge">Усилитель: —</span>
+        </div>
+        <div class="item">
+          <div class="item-main">
+            <div class="item-title">Питание усилителя (SmartLife / MQTT)</div>
+            <div id="ampMeta" class="item-meta">Автовключение по звуку</div>
+          </div>
+          <div class="row-actions">
+            <button id="ampOnBtn" class="btn sm success" type="button">Вкл</button>
+            <button id="ampOffBtn" class="btn sm danger" type="button">Выкл</button>
+            <button id="ampAutoBtn" class="btn sm" type="button">Авто</button>
+          </div>
+        </div>
+        <div class="display-grid">
+          <button id="tvOnBtn" class="btn" type="button">ТВ Вкл (CEC)</button>
+          <button id="tvInputBtn" class="btn" type="button">ТВ Вход Pi (CEC)</button>
+          <button id="tvOffBtn" class="btn" type="button">ТВ Выкл (CEC)</button>
+          <button id="projOnBtn" class="btn" type="button">Проектор Вкл (IR)</button>
+          <button id="projOffBtn" class="btn" type="button">Проектор Выкл (IR)</button>
+        </div>
       </div>
 
-      <div class="vol-row" style="flex-wrap:wrap;">
-        <input id="announceInput" class="input-text" type="text" placeholder="Текст оповещения / домофона поверх музыки..." />
-        <button id="announceBtn" class="btn primary" type="button">Озвучить</button>
-        <button id="chimeBtn" class="btn" type="button">Звонок</button>
+      <div class="card">
+        <div class="card-title">
+          <span>Голосовые оповещения (SvetlanaNeural + NVMe кэш)</span>
+          <button id="chimeBtn" class="btn sm" type="button">Только звонок</button>
+        </div>
+        <div id="ttsPresetsGrid" class="display-grid"></div>
+        <div class="vol-row">
+          <input id="announceInput" class="input-text" type="text" placeholder="Фраза для озвучки поверх музыки..." />
+          <button id="announceBtn" class="btn primary" type="button">Озвучить</button>
+          <button id="saveTtsPresetBtn" class="btn sm" type="button">+ В пресеты</button>
+        </div>
       </div>
     </div>
 
-    <div class="card">
-      <div class="card-title">
-        <span>Экран (HDMI)</span>
-        <span id="hdmiBadge" class="badge">—</span>
+    <!-- TAB 4: SYSTEM TELEMETRY, DISPLAY & LOGS -->
+    <div id="tab-system" class="tab-pane list hidden">
+      <div class="card">
+        <div class="card-title">
+          <span>Состояние Orange Pi 3B</span>
+          <button id="refreshSysBtn" class="btn sm">Обновить</button>
+        </div>
+        <div class="metrics-grid" id="metricsGrid"></div>
       </div>
-      <div class="display-grid" id="displayBtns">
-        <button class="btn" data-mode="aerials">Aerials</button>
-        <button class="btn" data-mode="kodi">Kodi</button>
-        <button class="btn" data-mode="plasma">Plasma</button>
-        <button class="btn" data-mode="headless">Без экрана</button>
-        <button class="btn" data-mode="auto">Auto HDMI</button>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Экран (HDMI)</span>
+          <span id="hdmiBadge" class="badge">—</span>
+        </div>
+        <div class="display-grid" id="displayBtns">
+          <button class="btn" data-mode="aerials">Aerials</button>
+          <button class="btn" data-mode="kodi">Kodi</button>
+          <button class="btn" data-mode="plasma">Plasma</button>
+          <button class="btn" data-mode="headless">Без экрана</button>
+          <button class="btn" data-mode="auto">Auto HDMI</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Сервисы и журналы</span>
+          <span class="sub">Перезапуск и логи без SSH</span>
+        </div>
+        <div id="servicesList" class="list"></div>
+        <div id="logContainer" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="card-title">
+            <span id="logTitle" class="sub">Лог сервиса</span>
+            <button id="closeLogBtn" class="btn sm">Скрыть</button>
+          </div>
+          <pre id="logBox" class="log-box"></pre>
+        </div>
       </div>
     </div>
   </div>
@@ -383,9 +520,24 @@
   <div id="toast" class="toast"></div>
 
   <script>
+    const FALLBACK_ART = "data:image/svg+xml;utf8," + encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="#1e293b"/><circle cx="60" cy="60" r="28" fill="none" stroke="#38bdf8" stroke-width="4"/><circle cx="60" cy="60" r="8" fill="#38bdf8"/></svg>`
+    );
+
+    const DEFAULT_TTS_PRESETS = [
+      "Калитка открыта",
+      "Звонок в домофон",
+      "Пора ужинать",
+      "Внимание, проверьте датчики воды",
+    ];
+
     const els = {
+      grabberLink: document.getElementById("grabberLink"),
       connBadge: document.getElementById("connBadge"),
       btThrottleBadge: document.getElementById("btThrottleBadge"),
+      miniArt: document.getElementById("miniArt"),
+      miniTitle: document.getElementById("miniTitle"),
+      miniMeta: document.getElementById("miniMeta"),
       leaderLabel: document.getElementById("leaderLabel"),
       leaderHint: document.getElementById("leaderHint"),
       leaderBadge: document.getElementById("leaderBadge"),
@@ -399,6 +551,9 @@
       sourcesList: document.getElementById("sourcesList"),
       btList: document.getElementById("btList"),
       btConnCount: document.getElementById("btConnCount"),
+      radioFilter: document.getElementById("radioFilter"),
+      radioList: document.getElementById("radioList"),
+      reloadRadioBtn: document.getElementById("reloadRadioBtn"),
       hdmiBadge: document.getElementById("hdmiBadge"),
       displayBtns: document.getElementById("displayBtns"),
       ampBadge: document.getElementById("ampBadge"),
@@ -411,16 +566,30 @@
       nightEnabledToggle: document.getElementById("nightEnabledToggle"),
       nightMaxSlider: document.getElementById("nightMaxSlider"),
       nightMaxLabel: document.getElementById("nightMaxLabel"),
+      nightStartInput: document.getElementById("nightStartInput"),
+      nightEndInput: document.getElementById("nightEndInput"),
+      saveNightScheduleBtn: document.getElementById("saveNightScheduleBtn"),
       tvOnBtn: document.getElementById("tvOnBtn"),
       tvInputBtn: document.getElementById("tvInputBtn"),
       tvOffBtn: document.getElementById("tvOffBtn"),
       projOnBtn: document.getElementById("projOnBtn"),
       projOffBtn: document.getElementById("projOffBtn"),
+      ttsPresetsGrid: document.getElementById("ttsPresetsGrid"),
       announceInput: document.getElementById("announceInput"),
       announceBtn: document.getElementById("announceBtn"),
+      saveTtsPresetBtn: document.getElementById("saveTtsPresetBtn"),
       chimeBtn: document.getElementById("chimeBtn"),
+      metricsGrid: document.getElementById("metricsGrid"),
+      servicesList: document.getElementById("servicesList"),
+      refreshSysBtn: document.getElementById("refreshSysBtn"),
+      logContainer: document.getElementById("logContainer"),
+      logTitle: document.getElementById("logTitle"),
+      logBox: document.getElementById("logBox"),
+      closeLogBtn: document.getElementById("closeLogBtn"),
       toast: document.getElementById("toast"),
     };
+
+    els.grabberLink.href = `${location.protocol}//${location.hostname}:8090`;
 
     const SOURCE_NAMES = {
       bluetooth: "Bluetooth",
@@ -433,6 +602,7 @@
 
     let draggingVolume = false;
     let toastTimer = null;
+    let allStations = [];
 
     function showToast(msg) {
       els.toast.textContent = msg;
@@ -455,6 +625,24 @@
       return data;
     }
 
+    // Tabs switching
+    function switchTab(tabId) {
+      for (const b of document.querySelectorAll(".tab-btn")) {
+        b.classList.toggle("active", b.dataset.tab === tabId);
+      }
+      for (const pane of document.querySelectorAll(".tab-pane")) {
+        pane.classList.toggle("hidden", pane.id !== `tab-${tabId}`);
+      }
+      localStorage.setItem("hifi_active_tab", tabId);
+      if (tabId === "media" && allStations.length === 0) loadRadio();
+      if (tabId === "system") loadSystem();
+    }
+    for (const b of document.querySelectorAll(".tab-btn")) {
+      b.addEventListener("click", () => switchTab(b.dataset.tab));
+    }
+    const savedTab = localStorage.getItem("hifi_active_tab");
+    if (savedTab && document.getElementById(`tab-${savedTab}`)) switchTab(savedTab);
+
     function prettyLeader(leader) {
       if (!leader) return "Канал свободен";
       if (leader.startsWith("linux_tcp:")) return `Linux Pulse (${leader.slice(10)})`;
@@ -465,12 +653,22 @@
     function renderStatus(st) {
       els.connBadge.textContent = "Онлайн";
       els.connBadge.className = "badge ok";
+      els.btThrottleBadge.style.display = st.throttle_downloads ? "inline-flex" : "none";
 
-      if (st.throttle_downloads) {
-        els.btThrottleBadge.style.display = "inline-flex";
-        els.btThrottleBadge.className = "badge warn";
+      // Mini player
+      const np = st.now_playing || {};
+      const artSrc = np.art_url ? `/api/artwork?url=${encodeURIComponent(np.art_url)}` : FALLBACK_ART;
+      if (els.miniArt.dataset.src !== artSrc) {
+        els.miniArt.dataset.src = artSrc;
+        els.miniArt.src = artSrc;
+        els.miniArt.onerror = () => { els.miniArt.src = FALLBACK_ART; };
+      }
+      if (np.active) {
+        els.miniTitle.textContent = np.title || np.source_label || "Воспроизведение";
+        els.miniMeta.textContent = `${np.source_label || ""}${np.artist ? " · " + np.artist : ""}`;
       } else {
-        els.btThrottleBadge.style.display = "none";
+        els.miniTitle.textContent = "Ничего не играет";
+        els.miniMeta.textContent = "Канал свободен";
       }
 
       if (st.leader) {
@@ -494,9 +692,7 @@
       els.outputBadge.className = outMuted ? "badge off" : "badge ok";
 
       const pct = Math.round((Number(out.volume ?? 0.9) || 0) * 100);
-      if (!draggingVolume) {
-        els.volumeSlider.value = String(pct);
-      }
+      if (!draggingVolume) els.volumeSlider.value = String(pct);
       els.volumeLabel.textContent = `${pct}%`;
 
       // Sources list
@@ -504,32 +700,24 @@
       for (const src of st.sources || []) {
         const row = document.createElement("div");
         row.className = "item";
-
         const main = document.createElement("div");
         main.className = "item-main";
-
         const title = document.createElement("div");
         title.className = "item-title";
         title.textContent = src.label || src.id;
-
         const meta = document.createElement("div");
         meta.className = "item-meta";
         const pill = document.createElement("span");
         if (!src.enabled) {
-          pill.className = "badge off";
-          pill.textContent = "Отключён";
+          pill.className = "badge off"; pill.textContent = "Отключён";
         } else if (src.active_leader) {
-          pill.className = "badge live";
-          pill.textContent = "Играет (лидер)";
+          pill.className = "badge live"; pill.textContent = "Играет (лидер)";
         } else if (src.playing) {
-          pill.className = "badge warn";
-          pill.textContent = "Играет (ожидает)";
+          pill.className = "badge warn"; pill.textContent = "Играет (ожидает)";
         } else if (src.connected) {
-          pill.className = "badge ok";
-          pill.textContent = "Подключён";
+          pill.className = "badge ok"; pill.textContent = "Подключён";
         } else {
-          pill.className = "badge";
-          pill.textContent = "Готов";
+          pill.className = "badge"; pill.textContent = "Готов";
         }
         meta.appendChild(pill);
         if (src.service) {
@@ -537,15 +725,13 @@
           svc.textContent = src.service;
           meta.appendChild(svc);
         }
-
         main.appendChild(title);
         main.appendChild(meta);
 
         const actions = document.createElement("div");
         actions.className = "row-actions";
-
         const pickBtn = document.createElement("button");
-        pickBtn.className = src.active_leader ? "btn primary" : "btn";
+        pickBtn.className = src.active_leader ? "btn sm primary" : "btn sm";
         pickBtn.textContent = src.active_leader ? "Активен" : "Выбрать";
         pickBtn.disabled = Boolean(src.active_leader);
         pickBtn.addEventListener("click", async () => {
@@ -554,11 +740,8 @@
             const resp = await api("/api/sources/select", "POST", { source: src.id });
             if (resp.status) renderStatus(resp.status);
             showToast(`Выбран источник: ${src.label}`);
-          } catch (err) {
-            showToast(`Ошибка: ${err.message}`);
-          } finally {
-            pickBtn.disabled = false;
-          }
+          } catch (err) { showToast(`Ошибка: ${err.message}`); }
+          finally { pickBtn.disabled = false; }
         });
 
         const sw = document.createElement("label");
@@ -569,38 +752,30 @@
         cb.addEventListener("change", async () => {
           cb.disabled = true;
           try {
-            const resp = await api("/api/sources/toggle", "POST", {
-              source: src.id,
-              enabled: cb.checked,
-            });
+            const resp = await api("/api/sources/toggle", "POST", { source: src.id, enabled: cb.checked });
             if (resp.status) renderStatus(resp.status);
             showToast(`${src.label}: ${cb.checked ? "включён" : "отключён"}`);
           } catch (err) {
             cb.checked = !cb.checked;
             showToast(`Ошибка: ${err.message}`);
-          } finally {
-            cb.disabled = false;
-          }
+          } finally { cb.disabled = false; }
         });
         const sl = document.createElement("span");
         sl.className = "slider";
         sw.appendChild(cb);
         sw.appendChild(sl);
-
         actions.appendChild(pickBtn);
         actions.appendChild(sw);
-
         row.appendChild(main);
         row.appendChild(actions);
         els.sourcesList.appendChild(row);
       }
 
-      // Bluetooth devices list
+      // Bluetooth devices
       const devs = st.bt_devices || [];
       const connectedCount = devs.filter((d) => d.connected).length;
       els.btConnCount.textContent = `${connectedCount} подключено`;
       els.btConnCount.className = connectedCount > 0 ? "badge ok" : "badge";
-
       els.btList.replaceChildren();
       if (devs.length === 0) {
         const empty = document.createElement("div");
@@ -611,36 +786,26 @@
         for (const dev of devs) {
           const row = document.createElement("div");
           row.className = "item";
-
           const main = document.createElement("div");
           main.className = "item-main";
           const title = document.createElement("div");
           title.className = "item-title";
           title.textContent = dev.name || dev.address;
-
           const meta = document.createElement("div");
           meta.className = "item-meta";
           const pill = document.createElement("span");
-          if (dev.playing) {
-            pill.className = "badge live";
-            pill.textContent = "Играет";
-          } else if (dev.connected) {
-            pill.className = "badge ok";
-            pill.textContent = "Подключено";
-          } else {
-            pill.className = "badge";
-            pill.textContent = "Сопряжено";
-          }
+          if (dev.playing) { pill.className = "badge live"; pill.textContent = "Играет"; }
+          else if (dev.connected) { pill.className = "badge ok"; pill.textContent = "Подключено"; }
+          else { pill.className = "badge"; pill.textContent = "Сопряжено"; }
           const addr = document.createElement("span");
           addr.textContent = dev.address || "";
           meta.appendChild(pill);
           meta.appendChild(addr);
-
           main.appendChild(title);
           main.appendChild(meta);
 
           const btn = document.createElement("button");
-          btn.className = dev.connected ? "btn danger" : "btn success";
+          btn.className = dev.connected ? "btn sm danger" : "btn sm success";
           btn.textContent = dev.connected ? "Отключить" : "Подключить";
           btn.addEventListener("click", async () => {
             btn.disabled = true;
@@ -649,33 +814,30 @@
               const resp = await api(ep, "POST", { path: dev.path });
               if (resp.status) renderStatus(resp.status);
               showToast(`${dev.name}: ${dev.connected ? "отключено" : "подключено"}`);
-            } catch (err) {
-              showToast(`Ошибка BT: ${err.message}`);
-            } finally {
-              btn.disabled = false;
-            }
+            } catch (err) { showToast(`Ошибка BT: ${err.message}`); }
+            finally { btn.disabled = false; }
           });
-
           row.appendChild(main);
           row.appendChild(btn);
           els.btList.appendChild(row);
         }
       }
 
-      // Night mode + SmartHome status
+      // Night mode
       const nm = st.night_mode || {};
       const maxPct = Math.round((Number(nm.max_volume ?? 0.45) || 0.45) * 100);
       els.nightEnabledToggle.checked = Boolean(nm.enabled);
-      if (document.activeElement !== els.nightMaxSlider) {
-        els.nightMaxSlider.value = String(maxPct);
-      }
+      if (document.activeElement !== els.nightMaxSlider) els.nightMaxSlider.value = String(maxPct);
       els.nightMaxLabel.textContent = `${maxPct}%`;
+      if (document.activeElement !== els.nightStartInput && nm.start) els.nightStartInput.value = nm.start;
+      if (document.activeElement !== els.nightEndInput && nm.end) els.nightEndInput.value = nm.end;
       els.nightMeta.textContent = nm.active
-        ? `Ограничение АКТИВНО: потолок ${maxPct}% (${nm.start || "23:00"} – ${nm.end || "08:00"})`
+        ? `АКТИВЕН: потолок ${maxPct}% (${nm.start || "23:00"} – ${nm.end || "08:00"})`
         : `Расписание ${nm.start || "23:00"} – ${nm.end || "08:00"}, потолок ${maxPct}%`;
       els.nightForceBtn.textContent = nm.force_active ? "Принудительно: ВКЛ" : "Сейчас: Авто";
-      els.nightForceBtn.className = nm.force_active ? "btn primary" : "btn";
+      els.nightForceBtn.className = nm.force_active ? "btn sm primary" : "btn sm";
 
+      // SmartHome
       const sh = st.smarthome || {};
       if (!sh.available) {
         els.ampBadge.textContent = "Мост: оффлайн";
@@ -683,14 +845,9 @@
       } else {
         els.ampBadge.textContent = sh.amp_on ? "Усилитель: ВКЛ" : "Усилитель: ВЫКЛ";
         els.ampBadge.className = sh.amp_on ? "badge ok" : "badge";
-        const modeTxt = sh.manual_override === "on"
-          ? "Ручной ВКЛ"
-          : sh.manual_override === "off"
-            ? "Ручной ВЫКЛ"
-            : sh.pending_off_sec > 0
-              ? `Авто (выкл через ${sh.pending_off_sec}с)`
-              : "Авто по звуку";
-        els.ampMeta.textContent = `${modeTxt} · SmartLife: ${sh.smartlife_amp_configured ? "да" : "не настроен"} · MQTT: ${sh.mqtt_connected ? "да" : "нет"}`;
+        const modeTxt = sh.manual_override === "on" ? "Ручной ВКЛ" : sh.manual_override === "off" ? "Ручной ВЫКЛ"
+          : sh.pending_off_sec > 0 ? `Авто (выкл через ${sh.pending_off_sec}с)` : "Авто по звуку";
+        els.ampMeta.textContent = `${modeTxt} · SmartLife: ${sh.smartlife_amp_configured ? "да" : "нет"} · MQTT: ${sh.mqtt_connected ? "да" : "нет"}`;
       }
 
       // Display status
@@ -699,8 +856,7 @@
       els.hdmiBadge.textContent = `${hdmiText} · ${disp.active_mode || "—"}`;
       els.hdmiBadge.className = disp.hdmi === "connected" ? "badge ok" : "badge";
       for (const b of els.displayBtns.querySelectorAll("button")) {
-        const active = b.dataset.mode === disp.active_mode;
-        b.className = active ? "btn primary" : "btn";
+        b.className = b.dataset.mode === disp.active_mode ? "btn primary" : "btn";
       }
     }
 
@@ -708,22 +864,212 @@
       try {
         const data = await api("/api/status");
         if (data.status) renderStatus(data.status);
-      } catch (err) {
+      } catch (_err) {
         els.connBadge.textContent = "Оффлайн";
         els.connBadge.className = "badge off";
       }
     }
 
+    // Radio & Kodi
+    function renderRadioList() {
+      const q = els.radioFilter.value.trim().toLowerCase();
+      const filtered = allStations.filter((s) => !q || (s.name || "").toLowerCase().includes(q));
+      els.radioList.replaceChildren();
+      if (filtered.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "sub";
+        empty.textContent = allStations.length === 0
+          ? "Плейлисты в /mnt/nvme/Radio не найдены (будут видны после подключения платы)"
+          : "Ничего не найдено по фильтру";
+        els.radioList.appendChild(empty);
+        return;
+      }
+      for (const st of filtered) {
+        const row = document.createElement("div");
+        row.className = "item";
+        const main = document.createElement("div");
+        main.className = "item-main";
+        const title = document.createElement("div");
+        title.className = "item-title";
+        title.textContent = st.name;
+        const meta = document.createElement("div");
+        meta.className = "item-meta";
+        meta.textContent = st.source;
+        main.appendChild(title);
+        main.appendChild(meta);
+
+        const btn = document.createElement("button");
+        btn.className = "btn sm primary";
+        btn.textContent = "▶ Играть";
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await api("/api/radio/play", "POST", { url: st.url, name: st.name });
+            showToast(`Радио в Kodi: ${st.name}`);
+            refresh();
+          } catch (err) { showToast(`Радио: ${err.message}`); }
+          finally { btn.disabled = false; }
+        });
+        row.appendChild(main);
+        row.appendChild(btn);
+        els.radioList.appendChild(row);
+      }
+    }
+
+    async function loadRadio() {
+      try {
+        const data = await api("/api/radio");
+        allStations = data.stations || [];
+        renderRadioList();
+      } catch (err) { showToast(`Радио: ${err.message}`); }
+    }
+    els.radioFilter.addEventListener("input", renderRadioList);
+    els.reloadRadioBtn.addEventListener("click", loadRadio);
+
+    for (const b of document.querySelectorAll(".js-kodi-btn")) {
+      b.addEventListener("click", async () => {
+        try {
+          await api("/api/kodi/rpc", "POST", { action: b.dataset.act });
+          showToast(`Kodi: ${b.dataset.act}`);
+        } catch (err) { showToast(`Kodi: ${err.message}`); }
+      });
+    }
+
+    // TTS Presets
+    function getTtsPresets() {
+      try {
+        const saved = JSON.parse(localStorage.getItem("hifi_tts_presets") || "null");
+        if (Array.isArray(saved) && saved.length) return saved;
+      } catch (_e) {}
+      return DEFAULT_TTS_PRESETS;
+    }
+    function renderTtsPresets() {
+      const presets = getTtsPresets();
+      els.ttsPresetsGrid.replaceChildren();
+      for (const phrase of presets) {
+        const btn = document.createElement("button");
+        btn.className = "btn sm";
+        btn.type = "button";
+        btn.textContent = phrase;
+        btn.addEventListener("click", async () => {
+          btn.disabled = true;
+          try {
+            await api("/api/announce", "POST", { text: phrase, chime: true });
+            showToast(`Озвучено: ${phrase}`);
+          } catch (err) { showToast(`TTS: ${err.message}`); }
+          finally { btn.disabled = false; }
+        });
+        els.ttsPresetsGrid.appendChild(btn);
+      }
+    }
+    renderTtsPresets();
+
+    els.saveTtsPresetBtn.addEventListener("click", () => {
+      const text = els.announceInput.value.trim();
+      if (!text) return showToast("Введите фразу");
+      const list = getTtsPresets();
+      if (!list.includes(text)) {
+        list.push(text);
+        localStorage.setItem("hifi_tts_presets", JSON.stringify(list));
+        renderTtsPresets();
+        showToast("Добавлено в быстрые кнопки");
+      }
+    });
+
+    // System metrics & services
+    async function loadSystem() {
+      try {
+        const data = await api("/api/system");
+        const s = data.system || {};
+        const cards = [
+          { label: "Температура CPU", val: s.cpu_temp_c != null ? `${s.cpu_temp_c} °C` : "н/д" },
+          { label: "Нагрузка CPU", val: s.load_1m != null ? `${s.load_1m} / ${s.load_5m}` : "н/д" },
+          { label: "RAM (из 2 ГБ)", val: s.ram_total_mb ? `${s.ram_used_mb} / ${s.ram_total_mb} МБ (${s.ram_used_pct}%)` : "н/д" },
+          { label: "Свободно /", val: s.root_free_gb != null ? `${s.root_free_gb} ГБ` : "н/д" },
+          { label: "NVMe (/mnt/nvme)", val: s.nvme_mounted ? `${s.nvme_free_gb ?? "?"} ГБ своб.` : "Не примонтирован" },
+          { label: "Кэш TTS / Aerials", val: `${s.tts_cache_mb || 0} МБ / ${s.aerials_cache_mb || 0} МБ` },
+        ];
+        els.metricsGrid.replaceChildren();
+        for (const c of cards) {
+          const box = document.createElement("div");
+          box.className = "metric-box";
+          const lb = document.createElement("div");
+          lb.className = "metric-label";
+          lb.textContent = c.label;
+          const vl = document.createElement("div");
+          vl.className = "metric-val";
+          vl.textContent = c.val;
+          box.appendChild(lb);
+          box.appendChild(vl);
+          els.metricsGrid.appendChild(box);
+        }
+
+        els.servicesList.replaceChildren();
+        for (const svc of data.services || []) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = svc.name;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          const badge = document.createElement("span");
+          badge.className = svc.active === "active" ? "badge ok" : svc.active === "inactive" ? "badge off" : "badge";
+          badge.textContent = svc.active;
+          meta.appendChild(badge);
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const logBtn = document.createElement("button");
+          logBtn.className = "btn sm";
+          logBtn.textContent = "Логи";
+          logBtn.addEventListener("click", async () => {
+            try {
+              const r = await api(`/api/services/logs?service=${encodeURIComponent(svc.name)}&lines=60`);
+              els.logTitle.textContent = `Журнал ${svc.name}.service`;
+              els.logBox.textContent = (r.lines || []).join("\n") || "(пусто)";
+              els.logContainer.classList.remove("hidden");
+            } catch (err) { showToast(`Логи: ${err.message}`); }
+          });
+
+          const rstBtn = document.createElement("button");
+          rstBtn.className = "btn sm warn";
+          rstBtn.textContent = "Рестарт";
+          rstBtn.addEventListener("click", async () => {
+            rstBtn.disabled = true;
+            try {
+              await api("/api/services/restart", "POST", { service: svc.name });
+              showToast(`Перезапущен: ${svc.name}`);
+              loadSystem();
+            } catch (err) { showToast(`Рестарт: ${err.message}`); }
+            finally { rstBtn.disabled = false; }
+          });
+          actions.appendChild(logBtn);
+          actions.appendChild(rstBtn);
+          row.appendChild(main);
+          row.appendChild(actions);
+          els.servicesList.appendChild(row);
+        }
+      } catch (err) { showToast(`Система: ${err.message}`); }
+    }
+    els.refreshSysBtn.addEventListener("click", loadSystem);
+    els.closeLogBtn.addEventListener("click", () => els.logContainer.classList.add("hidden"));
+
+    // Audio & common event handlers
+    for (const b of document.querySelectorAll(".js-mini-ctrl")) {
+      b.addEventListener("click", () => api("/api/sources/control", "POST", { action: b.dataset.act }).then(refresh).catch((e) => showToast(e.message)));
+    }
     els.releaseBtn.addEventListener("click", async () => {
       try {
         const resp = await api("/api/sources/release", "POST", {});
         if (resp.status) renderStatus(resp.status);
         showToast("Канал освобождён");
-      } catch (err) {
-        showToast(`Ошибка: ${err.message}`);
-      }
+      } catch (err) { showToast(`Ошибка: ${err.message}`); }
     });
-
     els.outputToggle.addEventListener("change", async () => {
       const wantMuted = !els.outputToggle.checked;
       try {
@@ -743,21 +1089,19 @@
       try {
         const resp = await api("/api/output/volume", "POST", { percent: clamped });
         if (resp.status) renderStatus(resp.status);
-      } catch (err) {
-        showToast(`Ошибка громкости: ${err.message}`);
-      }
+      } catch (err) { showToast(`Громкость: ${err.message}`); }
     }
-
     els.volumeSlider.addEventListener("pointerdown", () => { draggingVolume = true; });
-    els.volumeSlider.addEventListener("input", () => {
-      els.volumeLabel.textContent = `${els.volumeSlider.value}%`;
-    });
+    els.volumeSlider.addEventListener("input", () => { els.volumeLabel.textContent = `${els.volumeSlider.value}%`; });
     els.volumeSlider.addEventListener("change", async () => {
       draggingVolume = false;
       await setVolumePercent(Number(els.volumeSlider.value));
     });
     els.volDownBtn.addEventListener("click", () => setVolumePercent(Number(els.volumeSlider.value) - 5));
     els.volUpBtn.addEventListener("click", () => setVolumePercent(Number(els.volumeSlider.value) + 5));
+    for (const b of document.querySelectorAll(".js-vol-preset")) {
+      b.addEventListener("click", () => setVolumePercent(Number(b.dataset.pct)));
+    }
 
     for (const b of els.displayBtns.querySelectorAll("button")) {
       b.addEventListener("click", async () => {
@@ -766,11 +1110,8 @@
           await api("/api/display", "POST", { mode: b.dataset.mode });
           await refresh();
           showToast(`Режим экрана: ${b.dataset.mode}`);
-        } catch (err) {
-          showToast(`Экран: ${err.message}`);
-        } finally {
-          b.disabled = false;
-        }
+        } catch (err) { showToast(`Экран: ${err.message}`); }
+        finally { b.disabled = false; }
       });
     }
 
@@ -778,33 +1119,31 @@
       try {
         const resp = await api("/api/night", "POST", { enabled: els.nightEnabledToggle.checked });
         if (resp.status) renderStatus(resp.status);
-        showToast(els.nightEnabledToggle.checked ? "Ночной лимит по расписанию включён" : "Расписание ночного лимита выключено");
-      } catch (err) {
-        showToast(`Ночной режим: ${err.message}`);
-      }
+      } catch (err) { showToast(`Ночной режим: ${err.message}`); }
     });
-
     els.nightForceBtn.addEventListener("click", async () => {
       const nextForce = els.nightForceBtn.textContent.includes("Авто");
       try {
         const resp = await api("/api/night", "POST", { force_active: nextForce });
         if (resp.status) renderStatus(resp.status);
-      } catch (err) {
-        showToast(`Ночной режим: ${err.message}`);
-      }
+      } catch (err) { showToast(`Ночной режим: ${err.message}`); }
     });
-
-    els.nightMaxSlider.addEventListener("input", () => {
-      els.nightMaxLabel.textContent = `${els.nightMaxSlider.value}%`;
-    });
+    els.nightMaxSlider.addEventListener("input", () => { els.nightMaxLabel.textContent = `${els.nightMaxSlider.value}%`; });
     els.nightMaxSlider.addEventListener("change", async () => {
       try {
         const resp = await api("/api/night", "POST", { max_percent: Number(els.nightMaxSlider.value) });
         if (resp.status) renderStatus(resp.status);
-        showToast(`Ночной потолок: ${els.nightMaxSlider.value}%`);
-      } catch (err) {
-        showToast(`Ночной режим: ${err.message}`);
-      }
+      } catch (err) { showToast(`Ночной режим: ${err.message}`); }
+    });
+    els.saveNightScheduleBtn.addEventListener("click", async () => {
+      try {
+        const resp = await api("/api/night", "POST", {
+          start: els.nightStartInput.value,
+          end: els.nightEndInput.value,
+        });
+        if (resp.status) renderStatus(resp.status);
+        showToast("Ночное расписание сохранено");
+      } catch (err) { showToast(`Расписание: ${err.message}`); }
     });
 
     async function setAmpMode(onVal, label) {
@@ -812,9 +1151,7 @@
         await api("/api/smarthome/amp", "POST", { on: onVal });
         await refresh();
         showToast(`Усилитель: ${label}`);
-      } catch (err) {
-        showToast(`Усилитель: ${err.message}`);
-      }
+      } catch (err) { showToast(`Усилитель: ${err.message}`); }
     }
     els.ampOnBtn.addEventListener("click", () => setAmpMode(true, "Вкл"));
     els.ampOffBtn.addEventListener("click", () => setAmpMode(false, "Выкл"));
@@ -824,9 +1161,7 @@
       try {
         const r = await api("/api/tv/cec", "POST", { action });
         showToast(`ТВ (CEC): ${label} (${r.message || "ok"})`);
-      } catch (err) {
-        showToast(`ТВ (CEC): ${err.message}`);
-      }
+      } catch (err) { showToast(`ТВ: ${err.message}`); }
     }
     els.tvOnBtn.addEventListener("click", () => sendCec("on", "Вкл"));
     els.tvInputBtn.addEventListener("click", () => sendCec("active_source", "Вход Pi"));
@@ -836,9 +1171,7 @@
       try {
         const r = await api("/api/smarthome/projector", "POST", { action });
         showToast(`Проектор (IR): ${label} (${r.message || "ok"})`);
-      } catch (err) {
-        showToast(`Проектор: ${err.message}`);
-      }
+      } catch (err) { showToast(`Проектор: ${err.message}`); }
     }
     els.projOnBtn.addEventListener("click", () => sendProj("on", "Вкл"));
     els.projOffBtn.addEventListener("click", () => sendProj("off", "Выкл"));
@@ -850,23 +1183,16 @@
       try {
         await api("/api/announce", "POST", { text, chime: true });
         showToast("Оповещение озвучено");
-      } catch (err) {
-        showToast(`Оповещение: ${err.message}`);
-      } finally {
-        els.announceBtn.disabled = false;
-      }
+      } catch (err) { showToast(`Оповещение: ${err.message}`); }
+      finally { els.announceBtn.disabled = false; }
     });
-
     els.chimeBtn.addEventListener("click", async () => {
       els.chimeBtn.disabled = true;
       try {
         await api("/api/announce", "POST", { chime: true });
         showToast("Звонок воспроизведён");
-      } catch (err) {
-        showToast(`Звонок: ${err.message}`);
-      } finally {
-        els.chimeBtn.disabled = false;
-      }
+      } catch (err) { showToast(`Звонок: ${err.message}`); }
+      finally { els.chimeBtn.disabled = false; }
     });
 
     refresh();

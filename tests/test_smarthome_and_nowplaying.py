@@ -3,6 +3,7 @@
 
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 import sys
 import tempfile
@@ -251,6 +252,83 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             arb_srv.server_close()
             img_srv.shutdown()
             img_srv.server_close()
+
+    def test_system_metrics_kodi_remote_and_radio_endpoints(self):
+        radio_dir = os.path.join(self.tmpdir.name, "Radio")
+        os.makedirs(radio_dir, exist_ok=True)
+        with open(os.path.join(radio_dir, "top40.m3u"), "w", encoding="utf-8") as fh:
+            fh.write("#EXTM3U\n#EXTINF:-1,Europa Plus\nhttps://stream.example.com/europa\n")
+        with open(os.path.join(radio_dir, "Record.strm"), "w", encoding="utf-8") as fh:
+            fh.write("https://stream.example.com/record\n")
+
+        kodi_calls = []
+
+        class KodiHandler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                kodi_calls.append(body)
+                resp = json.dumps({"jsonrpc": "2.0", "id": body.get("id", 1), "result": "OK"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(resp)))
+                self.end_headers()
+                self.wfile.write(resp)
+
+        kodi_srv = ThreadingHTTPServer(("127.0.0.1", 0), KodiHandler)
+        threading.Thread(target=kodi_srv.serve_forever, daemon=True).start()
+        kodi_url = f"http://127.0.0.1:{kodi_srv.server_address[1]}/jsonrpc"
+
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            kodi_url=kodi_url,
+            radio_dir=radio_dir,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, sys_data = _http_req(f"{web_url}/api/system")
+            self.assertEqual(code, 200)
+            self.assertIn("system", sys_data)
+            self.assertIn("services", sys_data)
+            self.assertIsNotNone(sys_data["system"]["root_free_gb"])
+
+            code, rad_data = _http_req(f"{web_url}/api/radio")
+            self.assertEqual(code, 200)
+            names = [s["name"] for s in rad_data["stations"]]
+            self.assertIn("Europa Plus", names)
+            self.assertIn("Record", names)
+
+            code, kodi_res = _http_req(f"{web_url}/api/kodi/rpc", "POST", {"action": "scan_audio"})
+            self.assertEqual(code, 200)
+            self.assertEqual(kodi_calls[-1]["method"], "AudioLibrary.Scan")
+
+            code, play_res = _http_req(
+                f"{web_url}/api/radio/play",
+                "POST",
+                {"url": "https://stream.example.com/europa", "name": "Europa Plus"},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(kodi_calls[-1]["method"], "Player.Open")
+            self.assertEqual(kodi_calls[-1]["params"]["item"]["file"], "https://stream.example.com/europa")
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            kodi_srv.shutdown()
+            kodi_srv.server_close()
 
 
 if __name__ == "__main__":
