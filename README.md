@@ -24,7 +24,7 @@
 - `config/dts/orangepi-3b-bt-speed.dts` — Device Tree Overlay для скорости `1.5 Мбит/с` на Bluetooth UART (`serial@fe650000`, PIO-режим с аппаратным `RTS/CTS` без DMA RX).
 - `config/pipewire/10-hifi-receiver.conf` — базовая частота PipeWire `44100 Гц` и увеличенные буферы (`quantum = 2048`, `min-quantum = 1024`).
 - `scripts/bluez_auto_agent.py` — D-Bus агент безакцептного сопряжения и эксклюзивной блокировки второго BT-клиента.
-- `scripts/audio_arbiter.py` — арбитр активного аудиоканала, таймаут 60 секунд, сбор метаданных «Сейчас играет», ночной лимит громкости, приглушение музыки для TTS/оповещений (PipeWire Ducking) и локальное HTTP API (`127.0.0.1:3680`).
+- `scripts/audio_arbiter.py` — арбитр активного аудиоканала, таймаут 60 секунд, сбор метаданных «Сейчас играет», ночной лимит громкости, приглушение музыки для TTS/оповещений (PipeWire Ducking, голос `edge-tts` `ru-RU-SvetlanaNeural` с кэшем на NVMe и оффлайн-резервом) и локальное HTTP API (`127.0.0.1:3680`).
 - `scripts/receiver_web.py`, `web/index.html` и `web/now-playing.html` — веб-пульт управления (`:8091`) и экран «Сейчас играет» (`/now-playing` с 4 переключаемыми темами оформления): управление выходом 3.5 мм, выбор/включение/отключение всех источников (Bluetooth, AirPlay, Spotify, DLNA, Kodi, Linux TCP), ночной режим, TTS/звонок и управление ТВ/проектором.
 - `scripts/smarthome_bridge.py` и `config/smarthome/config.example.json` — мост Умного дома: триггер питания усилителя (SmartLife/Tuya LAN и Cloud + вебхуки), IR-сцены проектора, управление ТВ по HDMI-CEC и полная поддержка MQTT / Home Assistant Auto-Discovery (`127.0.0.1:3681`).
 - `scripts/bt_throttle.py` — адаптивный троттлинг фоновых загрузок (до 1 потока и `500K` при активном Bluetooth-аудио).

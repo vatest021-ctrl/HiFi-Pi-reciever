@@ -23,13 +23,16 @@ from test_receiver_control import FakeArbiter, _http_req, _make_sink_node, _make
 
 
 class RichFakeArbiter(FakeArbiter):
-    def __init__(self, prefs_path):
+    def __init__(self, prefs_path, tts_cache_dir=None):
         super().__init__(prefs_path)
+        self.tts_cache_dir = tts_cache_dir
         self.announce_error = None
         self.announced_calls = []
 
-    def _play_notification_audio(self, text=None, audio_path=None, audio_url=None, chime=True):
-        self.announced_calls.append({"text": text, "audio_path": audio_path, "chime": chime})
+    def _play_notification_audio(self, text=None, audio_path=None, audio_url=None, chime=True, voice=None):
+        self.announced_calls.append(
+            {"text": text, "audio_path": audio_path, "chime": chime, "voice": voice}
+        )
         if self.announce_error:
             raise self.announce_error
 
@@ -122,6 +125,59 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
         # Still silent after 600s -> turns OFF
         self.assertEqual(tr.update(False, now=801), False)
         self.assertFalse(tr.amp_on)
+
+    def test_edge_tts_nvme_cache_and_offline_fallback(self):
+        cache_dir = os.path.join(self.tmpdir.name, "tts-cache")
+        tts_calls = []
+        fallback_calls = []
+
+        class CacheTestArbiter(FakeArbiter):
+            def _run_edge_tts_mp3(self, text, mp3_path, voice, rate):
+                tts_calls.append((text, voice, rate))
+                if text == "offline_phrase":
+                    return False
+                with open(mp3_path, "wb") as fh:
+                    fh.write(b"ID3" + b"\x00" * 1024)
+                return True
+
+            def _run_cmd(self, cmd, timeout=3):
+                if cmd and cmd[0] == "ffmpeg":
+                    out_wav = cmd[-1]
+                    with open(out_wav, "wb") as fh:
+                        fh.write(b"RIFF" + b"\x00" * 2048)
+                    return type("Res", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+                if cmd and cmd[0] == "espeak-ng":
+                    fallback_calls.append(cmd[-1])
+                    out_wav = cmd[cmd.index("-w") + 1]
+                    with open(out_wav, "wb") as fh:
+                        fh.write(b"RIFF" + b"\x00" * 1500)
+                    return type("Res", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+                return super()._run_cmd(cmd, timeout=timeout)
+
+        arb = CacheTestArbiter(self.prefs_path)
+        arb.tts_cache_dir = cache_dir
+
+        with tempfile.TemporaryDirectory() as tmp1, tempfile.TemporaryDirectory() as tmp2:
+            import unittest.mock as mock
+
+            with mock.patch("shutil.which", side_effect=lambda name: f"/usr/bin/{name}" if name in ("ffmpeg", "espeak-ng") else None):
+                # 1. First synthesis uses edge-tts SvetlanaNeural & writes cache
+                wav1 = arb._synthesize_tts_wav("Калитка открыта", tmp1)
+                self.assertIsNotNone(wav1)
+                self.assertEqual(len(tts_calls), 1)
+                self.assertEqual(tts_calls[0][1], "ru-RU-SvetlanaNeural")
+                self.assertEqual(len(os.listdir(cache_dir)), 1)
+
+                # 2. Second synthesis hits NVMe cache without calling edge-tts again
+                wav2 = arb._synthesize_tts_wav("Калитка открыта", tmp2)
+                self.assertTrue(wav2.startswith(cache_dir))
+                self.assertEqual(len(tts_calls), 1)
+
+                # 3. Offline phrase falls back to espeak-ng and does NOT poison cache
+                wav3 = arb._synthesize_tts_wav("offline_phrase", tmp2)
+                self.assertIsNotNone(wav3)
+                self.assertEqual(fallback_calls, ["offline_phrase"])
+                self.assertEqual(len(os.listdir(cache_dir)), 1)
 
         # HA MQTT discovery payload sanity
         configs = dict(sh.build_ha_discovery_configs())

@@ -14,7 +14,9 @@ Policy:
    expose BT-active state for download throttling via local HTTP API (:3680).
 """
 
+import asyncio
 from datetime import datetime
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
@@ -66,6 +68,8 @@ ARBITER_PREFS_PATH = os.environ.get(
 )
 
 BT_THROTTLE_RATE_LIMIT = "500K"
+TTS_VOICE = os.environ.get("HIFI_TTS_VOICE", "ru-RU-SvetlanaNeural")
+TTS_RATE = os.environ.get("HIFI_TTS_RATE", "+0%")
 
 SOURCE_LABELS = {
     "bluetooth": "Bluetooth",
@@ -188,10 +192,11 @@ def _generate_chime_wav(path, sample_rate=44100):
 
 
 class AudioArbiter:
-    def __init__(self, sys_bus=None, sess_bus=None, prefs_path=None):
+    def __init__(self, sys_bus=None, sess_bus=None, prefs_path=None, tts_cache_dir=None):
         self.sys_bus = sys_bus
         self.sess_bus = sess_bus
         self.prefs_path = prefs_path or ARBITER_PREFS_PATH
+        self.tts_cache_dir = tts_cache_dir
         self.lock = threading.Lock()
         self.snapshot_lock = threading.Lock()
         self.announce_lock = threading.Lock()
@@ -1301,7 +1306,95 @@ class AudioArbiter:
         self.reconcile()
         return ok, self.get_status()
 
-    def _play_notification_audio(self, text=None, audio_path=None, audio_url=None, chime=True):
+    def _resolve_tts_cache_dir(self):
+        if self.tts_cache_dir:
+            return self.tts_cache_dir
+        env_dir = os.environ.get("HIFI_TTS_CACHE_DIR")
+        if env_dir:
+            return env_dir
+        if os.path.isdir("/mnt/nvme"):
+            return "/mnt/nvme/tts-cache"
+        return os.path.expanduser("~/.cache/hifi-receiver/tts")
+
+    def _run_edge_tts_mp3(self, text, mp3_path, voice, rate):
+        """Synthesize MP3 using edge-tts CLI or Python package."""
+        edge_bin = shutil.which("edge-tts")
+        if edge_bin:
+            res = self._run_cmd(
+                [
+                    edge_bin,
+                    "--voice",
+                    voice,
+                    f"--rate={rate}",
+                    "--text",
+                    text,
+                    "--write-media",
+                    mp3_path,
+                ],
+                timeout=15,
+            )
+            return res.returncode == 0 and os.path.isfile(mp3_path) and os.path.getsize(mp3_path) > 512
+
+        try:
+            import edge_tts  # type: ignore
+
+            asyncio.run(edge_tts.Communicate(text, voice, rate=rate).save(mp3_path))
+            return os.path.isfile(mp3_path) and os.path.getsize(mp3_path) > 512
+        except Exception as exc:
+            log.warning("edge-tts synthesis failed: %s", exc)
+            return False
+
+    def _synthesize_tts_wav(self, clean_text, tmpdir, voice=None, rate=None):
+        """Return WAV path for TTS using NVMe cache + edge-tts (SvetlanaNeural) with offline fallback."""
+        v = (voice or TTS_VOICE).strip()
+        r = (rate or TTS_RATE).strip()
+        cache_dir = self._resolve_tts_cache_dir()
+        cache_key = hashlib.sha256(f"{v}|{r}|{clean_text}".encode("utf-8")).hexdigest()[:24] + ".wav"
+        cached_wav = os.path.join(cache_dir, cache_key)
+
+        if os.path.isfile(cached_wav) and os.path.getsize(cached_wav) > 1024:
+            log.info("TTS cache hit (%s): %s", v, cache_key)
+            return cached_wav
+
+        tts_wav = os.path.join(tmpdir, "tts.wav")
+        mp3_path = os.path.join(tmpdir, "tts.mp3")
+
+        try:
+            if self._run_edge_tts_mp3(clean_text, mp3_path, v, r):
+                if shutil.which("ffmpeg"):
+                    self._run_cmd(
+                        ["ffmpeg", "-y", "-loglevel", "error", "-i", mp3_path, "-ar", "44100", "-ac", "2", tts_wav],
+                        timeout=20,
+                    )
+                if os.path.isfile(tts_wav) and os.path.getsize(tts_wav) > 1024:
+                    try:
+                        os.makedirs(cache_dir, exist_ok=True)
+                        tmp_cache = f"{cached_wav}.tmp"
+                        shutil.copyfile(tts_wav, tmp_cache)
+                        os.replace(tmp_cache, cached_wav)
+                    except Exception as exc:
+                        log.warning("Failed caching TTS WAV to %s: %s", cached_wav, exc)
+                    return tts_wav
+        except Exception as exc:
+            log.warning("edge-tts pipeline failed: %s", exc)
+
+        # Offline fallback (do not write robotic fallback into neural cache)
+        piper_bin = shutil.which("piper")
+        piper_model = os.environ.get("PIPER_MODEL_PATH", "")
+        if piper_bin and piper_model and os.path.isfile(piper_model):
+            subprocess.run(
+                [piper_bin, "--model", piper_model, "--output_file", tts_wav],
+                input=clean_text,
+                text=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+        elif shutil.which("espeak-ng"):
+            self._run_cmd(["espeak-ng", "-v", "ru", "-w", tts_wav, clean_text], timeout=15)
+        return tts_wav if os.path.isfile(tts_wav) and os.path.getsize(tts_wav) > 0 else None
+
+    def _play_notification_audio(self, text=None, audio_path=None, audio_url=None, chime=True, voice=None):
         """Play notification chime/file/TTS via PipeWire Notification role."""
         with tempfile.TemporaryDirectory(prefix="hifi-ann-") as tmpdir:
             if chime:
@@ -1339,27 +1432,14 @@ class AudioArbiter:
 
             if text and str(text).strip():
                 clean_text = str(text).strip()[:400]
-                tts_wav = os.path.join(tmpdir, "tts.wav")
-                piper_bin = shutil.which("piper")
-                piper_model = os.environ.get("PIPER_MODEL_PATH", "")
-                if piper_bin and piper_model and os.path.isfile(piper_model):
-                    subprocess.run(
-                        [piper_bin, "--model", piper_model, "--output_file", tts_wav],
-                        input=clean_text,
-                        text=True,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                        timeout=15,
-                    )
-                elif shutil.which("espeak-ng"):
-                    self._run_cmd(["espeak-ng", "-v", "ru", "-w", tts_wav, clean_text], timeout=15)
-                if os.path.isfile(tts_wav) and shutil.which("pw-play"):
+                tts_wav = self._synthesize_tts_wav(clean_text, tmpdir, voice=voice)
+                if tts_wav and os.path.isfile(tts_wav) and shutil.which("pw-play"):
                     self._run_cmd(
                         ["pw-play", "--properties", "media.role=Notification", tts_wav],
                         timeout=30,
                     )
 
-    def announce(self, text=None, audio_path=None, audio_url=None, duck_volume=0.20, chime=True):
+    def announce(self, text=None, audio_path=None, audio_url=None, duck_volume=0.20, chime=True, voice=None):
         """Temporarily duck music streams, play notification/TTS, and restore volume."""
         if not any([text and str(text).strip(), audio_path, audio_url, chime]):
             raise ValueError("Nothing to announce")
@@ -1391,6 +1471,7 @@ class AudioArbiter:
                     audio_path=audio_path,
                     audio_url=audio_url,
                     chime=chime,
+                    voice=voice,
                 )
             finally:
                 with self.lock:
@@ -1732,6 +1813,7 @@ def make_http_handler(arbiter):
                         audio_url=body.get("url"),
                         duck_volume=body.get("duck_volume", 0.20),
                         chime=bool(body.get("chime", True)),
+                        voice=body.get("voice"),
                     )
                     self._send_json(200, {"ok": True, "status": status})
                 elif path == "/bt/disconnect":

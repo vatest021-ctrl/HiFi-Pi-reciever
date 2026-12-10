@@ -54,7 +54,7 @@ apt-get install -y --no-install-recommends \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa \
   v4l-utils cec-utils espeak-ng ffmpeg python3-paho-mqtt python3-pip
 
-pip3 install --break-system-packages --quiet tinytuya >/dev/null 2>&1 || true
+pip3 install --break-system-packages --quiet tinytuya edge-tts >/dev/null 2>&1 || true
 
 systemctl disable --now gmediarender.service 2>/dev/null || true
 
@@ -112,7 +112,11 @@ install -m 0755 "${SCRIPT_DIR}/scripts/receiver_web.py" /usr/local/bin/receiver_
 install -m 0755 "${SCRIPT_DIR}/scripts/smarthome_bridge.py" /usr/local/bin/smarthome_bridge.py
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
-mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver"
+mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
+if [[ -d /mnt/nvme ]]; then
+  mkdir -p /mnt/nvme/tts-cache
+  chown "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache
+fi
 install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
 install -m 0644 "${SCRIPT_DIR}/web/now-playing.html" /usr/local/share/hifi-receiver/web/now-playing.html
 install -m 0644 "${SCRIPT_DIR}/config/smarthome/config.example.json" /etc/hifi-receiver/smarthome.example.json
