@@ -24,7 +24,9 @@
 - `config/dts/orangepi-3b-bt-speed.dts` — Device Tree Overlay для скорости `1.5 Мбит/с` на Bluetooth UART (`serial@fe650000`, PIO-режим с аппаратным `RTS/CTS` без DMA RX).
 - `config/pipewire/10-hifi-receiver.conf` — базовая частота PipeWire `44100 Гц` и увеличенные буферы (`quantum = 2048`, `min-quantum = 1024`).
 - `scripts/bluez_auto_agent.py` — D-Bus агент безакцептного сопряжения и эксклюзивной блокировки второго BT-клиента.
-- `scripts/audio_arbiter.py` — арбитр активного аудиоканала и таймаут отключения 60 секунд.
+- `scripts/audio_arbiter.py` — арбитр активного аудиоканала, таймаут отключения 60 секунд и локальное HTTP API управления (`127.0.0.1:3680`).
+- `scripts/receiver_web.py` и `web/index.html` — веб-пульт управления (`:8091`): управление выходом 3.5 мм (громкость и отключение), включение/отключение всех источников звука (Bluetooth, AirPlay, Spotify, DLNA, Kodi, Linux TCP), управление BT-устройствами и режимами экрана.
+- `scripts/bt_throttle.py` — адаптивный троттлинг фоновых загрузок (до 1 потока и `500K` при активном Bluetooth-аудио).
 - `config/bluetooth/main.conf` — конфигурация BlueZ (`Class = 0x20041C`, `ControllerMode = bredr`).
 - `config/wireplumber/50-hifi-receiver.conf` — отключение `seat-monitoring` для headless, приоритет кодеков, отключение suspend (`session.suspend-timeout-seconds = 0`), приоритет 3.5 мм RK809 над HDMI и будущий приоритет для внешнего USB-ЦАП.
 - `config/shairport-sync/shairport-sync.conf` — конфигурация AirPlay 2 с выводом в PipeWire.
@@ -41,10 +43,12 @@ journalctl -u bluez-auto-agent -f
 # Статус PipeWire и активного аудиовыхода (должен быть Analog RK809)
 sudo -u v XDG_RUNTIME_DIR=/run/user/1000 wpctl status
 
-# Статус Wi-Fi приёмников
+# Статус Wi-Fi приёмников и веб-пульта
 sudo -u v XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-  systemctl --user status pipewire wireplumber shairport-sync go-librespot gmediarender
+  systemctl --user status pipewire wireplumber shairport-sync go-librespot gmediarender audio-arbiter receiver-web
 ```
+
+Веб-пульт управления доступен по адресу `http://<IP_платы>:8091`.
 
 ## Переключение экрана (Auto HDMI / Hardware Aerials / Kodi / KDE Plasma)
 

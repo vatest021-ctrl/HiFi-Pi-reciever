@@ -1,0 +1,16 @@
+[Unit]
+Description=HiFi-Receiver Web Control UI (:8091)
+After=audio-arbiter.service
+Wants=audio-arbiter.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+Environment=RECEIVER_WEB_DIR=/usr/local/share/hifi-receiver/web
+ExecStart=/usr/bin/python3 /usr/local/bin/receiver_web.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

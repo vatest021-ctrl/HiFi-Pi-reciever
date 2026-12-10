@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <title>HiFi-Receiver — Управление звуком</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --card-2: #1c222b;
+      --border: #2b3240;
+      --text: #eef2f6;
+      --muted: #8d97a6;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #141c28 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 16px;
+    }
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 4px 2px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 2px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .card-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .badge.ok { color: #86efac; border-color: rgba(34,197,94,0.4); background: rgba(34,197,94,0.12); }
+    .badge.warn { color: #fcd34d; border-color: rgba(245,158,11,0.45); background: rgba(245,158,11,0.14); }
+    .badge.live { color: #7dd3fc; border-color: rgba(56,189,248,0.45); background: rgba(56,189,248,0.14); }
+    .badge.off { color: #fca5a5; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.12); }
+
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.primary { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.5); color: #bae6fd; }
+    .btn.danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #fecaca; }
+    .btn.success { background: rgba(34,197,94,0.16); border-color: rgba(34,197,94,0.45); color: #bbf7d0; }
+
+    .leader-box {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .leader-name {
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      height: 6px;
+      cursor: pointer;
+    }
+    .vol-val {
+      min-width: 46px;
+      text-align: right;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--card-2);
+      border: 1px solid var(--border);
+    }
+    .item-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .item-title {
+      font-weight: 600;
+      font-size: 0.96rem;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .item-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #333b4a;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: 0.2s;
+    }
+    .switch input:checked + .slider { background: var(--green); }
+    .switch input:checked + .slider::before { transform: translateX(22px); }
+
+    .display-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 16px;
+      right: 16px;
+      background: #1f2937;
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.86rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      max-width: 340px;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>HiFi-Receiver</h1>
+        <div class="sub">Управление источниками, выходом 3.5 мм и экраном</div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span id="btThrottleBadge" class="badge" style="display:none;">BT активен: загрузки ограничены</span>
+        <span id="connBadge" class="badge">Подключение...</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Активный канал сейчас</span>
+        <button id="releaseBtn" class="btn danger" disabled>Освободить канал</button>
+      </div>
+      <div class="leader-box">
+        <div>
+          <div id="leaderLabel" class="leader-name">Канал свободен</div>
+          <div id="leaderHint" class="sub">Любой включённый источник может начать воспроизведение</div>
+        </div>
+        <span id="leaderBadge" class="badge">Ожидание</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Выход звука: 3.5mm Jack (Analog RK809)</span>
+        <span id="outputBadge" class="badge ok">Включён</span>
+      </div>
+      <div class="item">
+        <div class="item-main">
+          <div class="item-title">Линейный / наушниковый выход (3.5 мм)</div>
+          <div class="item-meta">Единственный активный аудиовыход платы</div>
+        </div>
+        <label class="switch" title="Включить или отключить 3.5mm выход">
+          <input id="outputToggle" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="vol-row">
+        <button id="volDownBtn" class="btn" type="button">-5%</button>
+        <input id="volumeSlider" type="range" min="0" max="100" value="90" />
+        <button id="volUpBtn" class="btn" type="button">+5%</button>
+        <div id="volumeLabel" class="vol-val">90%</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Источники звука (откуда принимаем)</span>
+        <span class="sub">Отключённый источник блокируется</span>
+      </div>
+      <div id="sourcesList" class="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Bluetooth-устройства</span>
+        <span id="btConnCount" class="badge">0 подключено</span>
+      </div>
+      <div id="btList" class="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Экран (HDMI)</span>
+        <span id="hdmiBadge" class="badge">—</span>
+      </div>
+      <div class="display-grid" id="displayBtns">
+        <button class="btn" data-mode="aerials">Aerials</button>
+        <button class="btn" data-mode="kodi">Kodi</button>
+        <button class="btn" data-mode="plasma">Plasma</button>
+        <button class="btn" data-mode="headless">Без экрана</button>
+        <button class="btn" data-mode="auto">Auto HDMI</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const els = {
+      connBadge: document.getElementById("connBadge"),
+      btThrottleBadge: document.getElementById("btThrottleBadge"),
+      leaderLabel: document.getElementById("leaderLabel"),
+      leaderHint: document.getElementById("leaderHint"),
+      leaderBadge: document.getElementById("leaderBadge"),
+      releaseBtn: document.getElementById("releaseBtn"),
+      outputBadge: document.getElementById("outputBadge"),
+      outputToggle: document.getElementById("outputToggle"),
+      volumeSlider: document.getElementById("volumeSlider"),
+      volumeLabel: document.getElementById("volumeLabel"),
+      volDownBtn: document.getElementById("volDownBtn"),
+      volUpBtn: document.getElementById("volUpBtn"),
+      sourcesList: document.getElementById("sourcesList"),
+      btList: document.getElementById("btList"),
+      btConnCount: document.getElementById("btConnCount"),
+      hdmiBadge: document.getElementById("hdmiBadge"),
+      displayBtns: document.getElementById("displayBtns"),
+      toast: document.getElementById("toast"),
+    };
+
+    const SOURCE_NAMES = {
+      bluetooth: "Bluetooth",
+      airplay: "AirPlay 2",
+      spotify: "Spotify Connect",
+      dlna: "UPnP / DLNA",
+      kodi: "Kodi",
+      linux_tcp: "Linux Pulse (TCP)",
+    };
+
+    let draggingVolume = false;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      els.toast.textContent = msg;
+      els.toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+    }
+
+    async function api(url, method = "GET", body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers["Content-Type"] = "application/json";
+        opts.body = JSON.stringify(body);
+      }
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      return data;
+    }
+
+    function prettyLeader(leader) {
+      if (!leader) return "Канал свободен";
+      if (leader.startsWith("linux_tcp:")) return `Linux Pulse (${leader.slice(10)})`;
+      if (leader.startsWith("app:")) return leader.slice(4);
+      return SOURCE_NAMES[leader] || leader;
+    }
+
+    function renderStatus(st) {
+      els.connBadge.textContent = "Онлайн";
+      els.connBadge.className = "badge ok";
+
+      if (st.throttle_downloads) {
+        els.btThrottleBadge.style.display = "inline-flex";
+        els.btThrottleBadge.className = "badge warn";
+      } else {
+        els.btThrottleBadge.style.display = "none";
+      }
+
+      if (st.leader) {
+        els.leaderLabel.textContent = prettyLeader(st.leader);
+        els.leaderHint.textContent = "Удерживает аудиоканал (конкурирующие потоки глушатся)";
+        els.leaderBadge.textContent = "Активен";
+        els.leaderBadge.className = "badge live";
+        els.releaseBtn.disabled = false;
+      } else {
+        els.leaderLabel.textContent = "Канал свободен";
+        els.leaderHint.textContent = "Любой включённый источник может начать воспроизведение";
+        els.leaderBadge.textContent = "Ожидание";
+        els.leaderBadge.className = "badge";
+        els.releaseBtn.disabled = true;
+      }
+
+      const out = st.output || {};
+      const outMuted = Boolean(out.muted || out.disabled);
+      els.outputToggle.checked = !outMuted;
+      els.outputBadge.textContent = outMuted ? "Отключён (Mute)" : "Включён";
+      els.outputBadge.className = outMuted ? "badge off" : "badge ok";
+
+      const pct = Math.round((Number(out.volume ?? 0.9) || 0) * 100);
+      if (!draggingVolume) {
+        els.volumeSlider.value = String(pct);
+      }
+      els.volumeLabel.textContent = `${pct}%`;
+
+      // Sources list
+      els.sourcesList.replaceChildren();
+      for (const src of st.sources || []) {
+        const row = document.createElement("div");
+        row.className = "item";
+
+        const main = document.createElement("div");
+        main.className = "item-main";
+
+        const title = document.createElement("div");
+        title.className = "item-title";
+        title.textContent = src.label || src.id;
+
+        const meta = document.createElement("div");
+        meta.className = "item-meta";
+        const pill = document.createElement("span");
+        if (!src.enabled) {
+          pill.className = "badge off";
+          pill.textContent = "Отключён";
+        } else if (src.active_leader) {
+          pill.className = "badge live";
+          pill.textContent = "Играет (лидер)";
+        } else if (src.playing) {
+          pill.className = "badge warn";
+          pill.textContent = "Играет (ожидает)";
+        } else if (src.connected) {
+          pill.className = "badge ok";
+          pill.textContent = "Подключён";
+        } else {
+          pill.className = "badge";
+          pill.textContent = "Готов";
+        }
+        meta.appendChild(pill);
+        if (src.service) {
+          const svc = document.createElement("span");
+          svc.textContent = src.service;
+          meta.appendChild(svc);
+        }
+
+        main.appendChild(title);
+        main.appendChild(meta);
+
+        const sw = document.createElement("label");
+        sw.className = "switch";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = Boolean(src.enabled);
+        cb.addEventListener("change", async () => {
+          cb.disabled = true;
+          try {
+            const resp = await api("/api/sources/toggle", "POST", {
+              source: src.id,
+              enabled: cb.checked,
+            });
+            if (resp.status) renderStatus(resp.status);
+            showToast(`${src.label}: ${cb.checked ? "включён" : "отключён"}`);
+          } catch (err) {
+            cb.checked = !cb.checked;
+            showToast(`Ошибка: ${err.message}`);
+          } finally {
+            cb.disabled = false;
+          }
+        });
+        const sl = document.createElement("span");
+        sl.className = "slider";
+        sw.appendChild(cb);
+        sw.appendChild(sl);
+
+        row.appendChild(main);
+        row.appendChild(sw);
+        els.sourcesList.appendChild(row);
+      }
+
+      // Bluetooth devices list
+      const devs = st.bt_devices || [];
+      const connectedCount = devs.filter((d) => d.connected).length;
+      els.btConnCount.textContent = `${connectedCount} подключено`;
+      els.btConnCount.className = connectedCount > 0 ? "badge ok" : "badge";
+
+      els.btList.replaceChildren();
+      if (devs.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "sub";
+        empty.textContent = "Сопряжённых Bluetooth-устройств пока нет";
+        els.btList.appendChild(empty);
+      } else {
+        for (const dev of devs) {
+          const row = document.createElement("div");
+          row.className = "item";
+
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = dev.name || dev.address;
+
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          const pill = document.createElement("span");
+          if (dev.playing) {
+            pill.className = "badge live";
+            pill.textContent = "Играет";
+          } else if (dev.connected) {
+            pill.className = "badge ok";
+            pill.textContent = "Подключено";
+          } else {
+            pill.className = "badge";
+            pill.textContent = "Сопряжено";
+          }
+          const addr = document.createElement("span");
+          addr.textContent = dev.address || "";
+          meta.appendChild(pill);
+          meta.appendChild(addr);
+
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const btn = document.createElement("button");
+          btn.className = dev.connected ? "btn danger" : "btn success";
+          btn.textContent = dev.connected ? "Отключить" : "Подключить";
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            const ep = dev.connected ? "/api/bt/disconnect" : "/api/bt/connect";
+            try {
+              const resp = await api(ep, "POST", { path: dev.path });
+              if (resp.status) renderStatus(resp.status);
+              showToast(`${dev.name}: ${dev.connected ? "отключено" : "подключено"}`);
+            } catch (err) {
+              showToast(`Ошибка BT: ${err.message}`);
+            } finally {
+              btn.disabled = false;
+            }
+          });
+
+          row.appendChild(main);
+          row.appendChild(btn);
+          els.btList.appendChild(row);
+        }
+      }
+
+      // Display status
+      const disp = st.display || {};
+      const hdmiText = disp.hdmi === "connected" ? "HDMI подключён" : disp.hdmi === "disconnected" ? "HDMI отключён" : "HDMI: н/д";
+      els.hdmiBadge.textContent = `${hdmiText} · ${disp.active_mode || "—"}`;
+      els.hdmiBadge.className = disp.hdmi === "connected" ? "badge ok" : "badge";
+      for (const b of els.displayBtns.querySelectorAll("button")) {
+        const active = b.dataset.mode === disp.active_mode;
+        b.className = active ? "btn primary" : "btn";
+      }
+    }
+
+    async function refresh() {
+      try {
+        const data = await api("/api/status");
+        if (data.status) renderStatus(data.status);
+      } catch (err) {
+        els.connBadge.textContent = "Оффлайн";
+        els.connBadge.className = "badge off";
+      }
+    }
+
+    els.releaseBtn.addEventListener("click", async () => {
+      try {
+        const resp = await api("/api/sources/release", "POST", {});
+        if (resp.status) renderStatus(resp.status);
+        showToast("Канал освобождён");
+      } catch (err) {
+        showToast(`Ошибка: ${err.message}`);
+      }
+    });
+
+    els.outputToggle.addEventListener("change", async () => {
+      const wantMuted = !els.outputToggle.checked;
+      try {
+        const resp = await api("/api/output/mute", "POST", { muted: wantMuted });
+        if (resp.status) renderStatus(resp.status);
+        showToast(wantMuted ? "Выход 3.5 мм отключён" : "Выход 3.5 мм включён");
+      } catch (err) {
+        els.outputToggle.checked = !els.outputToggle.checked;
+        showToast(`Ошибка: ${err.message}`);
+      }
+    });
+
+    async function setVolumePercent(pct) {
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      els.volumeSlider.value = String(clamped);
+      els.volumeLabel.textContent = `${clamped}%`;
+      try {
+        const resp = await api("/api/output/volume", "POST", { percent: clamped });
+        if (resp.status) renderStatus(resp.status);
+      } catch (err) {
+        showToast(`Ошибка громкости: ${err.message}`);
+      }
+    }
+
+    els.volumeSlider.addEventListener("pointerdown", () => { draggingVolume = true; });
+    els.volumeSlider.addEventListener("input", () => {
+      els.volumeLabel.textContent = `${els.volumeSlider.value}%`;
+    });
+    els.volumeSlider.addEventListener("change", async () => {
+      draggingVolume = false;
+      await setVolumePercent(Number(els.volumeSlider.value));
+    });
+    els.volDownBtn.addEventListener("click", () => setVolumePercent(Number(els.volumeSlider.value) - 5));
+    els.volUpBtn.addEventListener("click", () => setVolumePercent(Number(els.volumeSlider.value) + 5));
+
+    for (const b of els.displayBtns.querySelectorAll("button")) {
+      b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await api("/api/display", "POST", { mode: b.dataset.mode });
+          await refresh();
+          showToast(`Режим экрана: ${b.dataset.mode}`);
+        } catch (err) {
+          showToast(`Экран: ${err.message}`);
+        } finally {
+          b.disabled = false;
+        }
+      });
+    }
+
+    refresh();
+    setInterval(refresh, 2000);
+  </script>
+</body>
+</html>

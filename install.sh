@@ -104,8 +104,16 @@ cp "${SCRIPT_DIR}/config/network/90-wifi-always-on.conf" /etc/NetworkManager/con
 cp "${SCRIPT_DIR}/config/bluetooth/main.conf" /etc/bluetooth/main.conf
 install -m 0755 "${SCRIPT_DIR}/scripts/bluez_auto_agent.py" /usr/local/bin/bluez_auto_agent.py
 install -m 0755 "${SCRIPT_DIR}/scripts/audio_arbiter.py" /usr/local/bin/audio_arbiter.py
+install -m 0755 "${SCRIPT_DIR}/scripts/bt_throttle.py" /usr/local/bin/bt_throttle.py
+install -m 0755 "${SCRIPT_DIR}/scripts/receiver_web.py" /usr/local/bin/receiver_web.py
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
+mkdir -p /usr/local/share/hifi-receiver/web
+install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
+cat <<EOF > /etc/sudoers.d/hifi-receiver
+${AUDIO_USER} ALL=(root) NOPASSWD: /usr/local/bin/display-mode
+EOF
+chmod 0440 /etc/sudoers.d/hifi-receiver
 install -m 0644 "${SCRIPT_DIR}/systemd/bluez-auto-agent.service" /etc/systemd/system/bluez-auto-agent.service
 install -m 0644 "${SCRIPT_DIR}/systemd/aerials-player.service" /etc/systemd/system/aerials-player.service
 install -m 0644 "${SCRIPT_DIR}/systemd/kodi-gbm.service" /etc/systemd/system/kodi-gbm.service
@@ -153,8 +161,8 @@ sudo -u "${AUDIO_USER}" \
     systemctl --user daemon-reload
     systemctl --user restart pipewire pipewire-pulse wireplumber
     sleep 2
-    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service
-    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service
+    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service
+    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service
   '
 
 echo "Installation complete."
