@@ -1,0 +1,15 @@
+[Unit]
+Description=HiFi-Receiver Audio Channel Arbiter (Active Lock + 60s Idle Timeout)
+After=pipewire.service pipewire-pulse.service wireplumber.service shairport-sync.service go-librespot.service gmediarender.service
+Wants=pipewire.service pipewire-pulse.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /usr/local/bin/audio_arbiter.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=default.target

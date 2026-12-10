@@ -1,0 +1,16 @@
+device_name: "HiFi-Receiver"
+device_type: "speaker"
+audio_backend: "pulseaudio"
+bitrate: 320
+initial_volume: 100
+volume_steps: 100
+zeroconf_enabled: true
+zeroconf_backend: "avahi"
+server:
+  enabled: true
+  address: "127.0.0.1"
+  port: 3678
+credentials:
+  type: "zeroconf"
+  zeroconf:
+    persist_credentials: false

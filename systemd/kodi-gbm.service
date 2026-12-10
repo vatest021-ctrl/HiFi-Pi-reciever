@@ -1,0 +1,28 @@
+[Unit]
+Description=Kodi Standalone (GBM Direct Display + PipeWire Audio)
+After=systemd-user-sessions.service network-online.target sound.target user@1000.service
+Wants=user@1000.service
+Conflicts=sddm.service getty@tty1.service
+
+[Service]
+User=v
+Group=v
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+Environment=HOME=/home/v
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+ExecStartPre=+/usr/bin/chvt 1
+ExecStart=/usr/bin/kodi --standalone --windowing=gbm --audio-backend=pipewire
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=8
+
+[Install]
+WantedBy=multi-user.target

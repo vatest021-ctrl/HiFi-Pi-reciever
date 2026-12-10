@@ -1,0 +1,14 @@
+[Unit]
+Description=GMediaRender - UPnP/DLNA Audio Renderer
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/gmediarender -f "HiFi-Receiver" -u 7c8b6f3e-3b21-4d9a-a8e2-8ccdfe109221 --gstout-audiosink=pipewiresink --gstout-initial-volume-db=0.0 --mime-filter audio
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

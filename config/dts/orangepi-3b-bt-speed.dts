@@ -1,0 +1,15 @@
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "xunlong,orangepi-3b-v2.1", "xunlong,orangepi-3b", "rockchip,rk3566";
+
+	fragment@0 {
+		target = <&uart1>;
+		__overlay__ {
+			bluetooth {
+				max-speed = <1500000>;
+			};
+		};
+	};
+};

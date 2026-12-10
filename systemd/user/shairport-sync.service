@@ -1,0 +1,14 @@
+[Unit]
+Description=Shairport Sync - AirPlay 2 Audio Receiver
+After=pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/shairport-sync -c /etc/shairport-sync.conf
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

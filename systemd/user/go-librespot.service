@@ -1,0 +1,14 @@
+[Unit]
+Description=go-librespot - Spotify Connect Receiver
+After=pipewire-pulse.service wireplumber.service
+Wants=pipewire-pulse.service wireplumber.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/go-librespot --config_dir %h/.config/go-librespot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

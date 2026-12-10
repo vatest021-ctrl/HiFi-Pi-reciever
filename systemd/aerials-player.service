@@ -1,0 +1,26 @@
+[Unit]
+Description=Hardware-Accelerated Aerials Screensaver (rkvdec V4L2 + kmssink + NVMe Cache)
+After=systemd-user-sessions.service mnt-nvme.mount
+Wants=mnt-nvme.mount
+Conflicts=sddm.service kodi-gbm.service getty@tty1.service
+
+[Service]
+User=v
+Group=v
+PAMName=login
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+Environment=PYTHONUNBUFFERED=1
+ExecStartPre=+/usr/bin/chvt 1
+ExecStart=/usr/bin/python3 /usr/local/bin/aerials_player.py
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

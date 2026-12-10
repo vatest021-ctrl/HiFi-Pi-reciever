@@ -1,0 +1,160 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Idempotent deployment script for Orange Pi 3B v2.1 Headless HiFi Receiver
+# Run on target Orange Pi 3B (Armbian Ubuntu/Debian) as root.
+
+if [[ "${EUID}" -ne 0 ]]; then
+  echo "Run as root: sudo $0 [username]"
+  exit 1
+fi
+
+AUDIO_USER="${1:-${SUDO_USER:-v}}"
+if ! id "${AUDIO_USER}" >/dev/null 2>&1; then
+  echo "User '${AUDIO_USER}' does not exist."
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AUDIO_UID="$(id -u "${AUDIO_USER}")"
+AUDIO_HOME="$(getent passwd "${AUDIO_USER}" | cut -d: -f6)"
+
+export DEBIAN_FRONTEND=noninteractive
+
+echo "[1/7] Switching to headless boot & configuring user linger..."
+systemctl set-default multi-user.target
+systemctl stop sddm 2>/dev/null || true
+loginctl enable-linger "${AUDIO_USER}"
+usermod -aG audio,bluetooth "${AUDIO_USER}"
+
+mkdir -p "${AUDIO_HOME}/.config"
+cat <<'EOF' > "${AUDIO_HOME}/.config/kded6rc"
+[Module-bluedevil]
+autoload=false
+EOF
+
+cat <<'EOF' > /etc/security/limits.d/99-audio.conf
+@audio   -  rtprio     95
+@audio   -  memlock    unlimited
+EOF
+
+echo "[2/7] Installing system packages and build dependencies..."
+apt-get update
+apt-mark manual bluez >/dev/null 2>&1 || true
+apt-get remove -y bluedevil >/dev/null 2>&1 || true
+apt-get install -y --no-install-recommends \
+  git build-essential autoconf automake libtool pkg-config ca-certificates curl \
+  libssl-dev libavahi-client-dev libasound2-dev libpopt-dev libconfig-dev \
+  libsoxr-dev libpipewire-0.3-dev libpulse-dev avahi-daemon libsndfile1-dev libglib2.0-dev \
+  libplist-utils libplist-dev xxd libsodium-dev libgcrypt20-dev \
+  libavutil-dev libavcodec-dev libavformat-dev uuid-dev systemd-dev \
+  alsa-utils python3-dbus python3-gi libfdk-aac2 rtkit \
+  pipewire pipewire-audio pipewire-alsa pipewire-pulse wireplumber libspa-0.2-bluetooth \
+  gmediarender gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa
+
+systemctl disable --now gmediarender.service 2>/dev/null || true
+
+echo "[3/7] Building nqptp and shairport-sync (AirPlay 2 + PipeWire)..."
+mkdir -p /opt/src
+if [[ ! -d /opt/src/nqptp ]]; then
+  git clone --depth 1 https://github.com/mikebrady/nqptp.git /opt/src/nqptp
+fi
+(
+  cd /opt/src/nqptp
+  autoreconf -fi
+  ./configure --with-systemd-startup
+  make -j"$(nproc)"
+  make install
+)
+systemctl daemon-reload
+systemctl enable --now nqptp
+
+if [[ ! -d /opt/src/shairport-sync ]]; then
+  git clone --depth 1 https://github.com/mikebrady/shairport-sync.git /opt/src/shairport-sync
+fi
+(
+  cd /opt/src/shairport-sync
+  autoreconf -fi
+  ./configure --sysconfdir=/etc --with-alsa --with-pipewire --with-airplay-2 \
+    --with-avahi --with-ssl=openssl --with-soxr --with-metadata \
+    --with-dbus-interface --with-mpris-interface --with-systemd-startup
+  make -j"$(nproc)"
+  make install
+)
+systemctl disable --now shairport-sync 2>/dev/null || true
+
+echo "[4/7] Installing go-librespot (Spotify Connect)..."
+ARCH="$(dpkg --print-architecture)"
+if [[ "${ARCH}" == "arm64" ]]; then
+  curl -fSL -o /tmp/go-librespot.tar.gz \
+    https://github.com/devgianlu/go-librespot/releases/download/v0.10.7/go-librespot_linux_arm64.tar.gz
+  tar -xzf /tmp/go-librespot.tar.gz -C /usr/local/bin go-librespot
+  chmod +x /usr/local/bin/go-librespot
+  rm -f /tmp/go-librespot.tar.gz
+fi
+
+echo "[5/7] Deploying configs and Bluetooth exclusive auto-agent..."
+if command -v armbian-add-overlay >/dev/null 2>&1 && [[ -f "${SCRIPT_DIR}/config/dts/orangepi-3b-bt-speed.dts" ]]; then
+  armbian-add-overlay "${SCRIPT_DIR}/config/dts/orangepi-3b-bt-speed.dts" || true
+fi
+hostnamectl set-hostname --pretty "HiFi-Receiver"
+mkdir -p /etc/NetworkManager/conf.d
+cp "${SCRIPT_DIR}/config/network/90-wifi-always-on.conf" /etc/NetworkManager/conf.d/90-wifi-always-on.conf
+cp "${SCRIPT_DIR}/config/bluetooth/main.conf" /etc/bluetooth/main.conf
+install -m 0755 "${SCRIPT_DIR}/scripts/bluez_auto_agent.py" /usr/local/bin/bluez_auto_agent.py
+install -m 0755 "${SCRIPT_DIR}/scripts/audio_arbiter.py" /usr/local/bin/audio_arbiter.py
+install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
+install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
+install -m 0644 "${SCRIPT_DIR}/systemd/bluez-auto-agent.service" /etc/systemd/system/bluez-auto-agent.service
+install -m 0644 "${SCRIPT_DIR}/systemd/aerials-player.service" /etc/systemd/system/aerials-player.service
+install -m 0644 "${SCRIPT_DIR}/systemd/kodi-gbm.service" /etc/systemd/system/kodi-gbm.service
+install -m 0644 "${SCRIPT_DIR}/systemd/display-auto.service" /etc/systemd/system/display-auto.service
+cp "${SCRIPT_DIR}/config/shairport-sync/shairport-sync.conf" /etc/shairport-sync.conf
+
+mkdir -p "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d"
+cp "${SCRIPT_DIR}/config/pipewire/10-hifi-receiver.conf" \
+  "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d/10-hifi-receiver.conf"
+
+mkdir -p "${AUDIO_HOME}/.config/pipewire/pipewire-pulse.conf.d"
+cp "${SCRIPT_DIR}/config/pipewire/pipewire-pulse.conf.d/10-network-publish.conf" \
+  "${AUDIO_HOME}/.config/pipewire/pipewire-pulse.conf.d/10-network-publish.conf"
+
+mkdir -p "${AUDIO_HOME}/.config/wireplumber/wireplumber.conf.d"
+cp "${SCRIPT_DIR}/config/wireplumber/50-hifi-receiver.conf" \
+  "${AUDIO_HOME}/.config/wireplumber/wireplumber.conf.d/50-hifi-receiver.conf"
+
+mkdir -p "${AUDIO_HOME}/.config/go-librespot"
+cp "${SCRIPT_DIR}/config/go-librespot/config.yml" "${AUDIO_HOME}/.config/go-librespot/config.yml"
+
+mkdir -p "${AUDIO_HOME}/.config/systemd/user"
+cp "${SCRIPT_DIR}/systemd/user/"*.service "${AUDIO_HOME}/.config/systemd/user/"
+chown -R "${AUDIO_USER}:${AUDIO_USER}" "${AUDIO_HOME}/.config"
+
+echo "[6/7] Calibrating Analog RK809 ALSA mixer..."
+if amixer -c 1 scontrols >/dev/null 2>&1; then
+  amixer -c 1 set "Playback Mux" "HP" || true
+  amixer -c 1 set "Master" 247 || true
+  alsactl store || true
+fi
+
+echo "[7/7] Starting services..."
+systemctl daemon-reload
+systemctl restart avahi-daemon bluetooth rtkit-daemon
+bluetoothctl system-alias "HiFi-Receiver" || true
+systemctl enable --now bluez-auto-agent.service
+systemctl restart bluez-auto-agent.service
+/usr/local/bin/display-mode boot-auto || true
+
+sudo -u "${AUDIO_USER}" \
+  XDG_RUNTIME_DIR="/run/user/${AUDIO_UID}" \
+  DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/${AUDIO_UID}/bus" \
+  bash -c '
+    systemctl --user daemon-reload
+    systemctl --user restart pipewire pipewire-pulse wireplumber
+    sleep 2
+    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service
+    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service
+  '
+
+echo "Installation complete."

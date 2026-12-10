@@ -1,0 +1,15 @@
+[Unit]
+Description=Headless BlueZ Auto-Accept & Exclusive Client Agent
+After=bluetooth.service
+Requires=bluetooth.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /usr/local/bin/bluez_auto_agent.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

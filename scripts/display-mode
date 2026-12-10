@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "Usage: sudo display-mode {auto|aerials|kodi|plasma|headless|boot-auto|boot-aerials|boot-kodi|boot-plasma|boot-headless|status}"
+  exit 1
+}
+
+LAST_GUI_FILE="/var/lib/hifi-receiver/last-gui"
+
+save_last_gui() {
+  mkdir -p "$(dirname "$LAST_GUI_FILE")"
+  echo "$1" > "$LAST_GUI_FILE"
+}
+
+hdmi_connected() {
+  local max_attempts="${1:-6}"
+  local attempt status_file
+  for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+    for status_file in /sys/class/drm/card*-HDMI*/status; do
+      [[ -r "$status_file" ]] || continue
+      if [[ "$(cat "$status_file" 2>/dev/null || true)" == "connected" ]]; then
+        return 0
+      fi
+    done
+    (( attempt < max_attempts )) && sleep 0.5
+  done
+  return 1
+}
+
+[[ $# -eq 1 ]] || usage
+
+case "$1" in
+  auto)
+    if hdmi_connected; then
+      systemctl stop sddm kodi-gbm 2>/dev/null || true
+      systemctl start aerials-player
+    else
+      systemctl stop aerials-player kodi-gbm sddm 2>/dev/null || true
+    fi
+    ;;
+  aerials)
+    systemctl stop sddm kodi-gbm 2>/dev/null || true
+    systemctl start aerials-player
+    ;;
+  kodi)
+    save_last_gui kodi
+    systemctl stop sddm aerials-player 2>/dev/null || true
+    systemctl start kodi-gbm
+    ;;
+  plasma)
+    save_last_gui plasma
+    systemctl stop kodi-gbm aerials-player 2>/dev/null || true
+    systemctl start sddm
+    ;;
+  headless)
+    systemctl stop aerials-player kodi-gbm sddm 2>/dev/null || true
+    ;;
+  boot-auto)
+    systemctl set-default multi-user.target
+    systemctl disable sddm kodi-gbm aerials-player 2>/dev/null || true
+    systemctl enable display-auto.service
+    ;;
+  boot-aerials)
+    systemctl set-default multi-user.target
+    systemctl disable sddm kodi-gbm display-auto.service 2>/dev/null || true
+    systemctl enable aerials-player
+    ;;
+  boot-kodi)
+    systemctl set-default multi-user.target
+    systemctl disable sddm aerials-player display-auto.service 2>/dev/null || true
+    systemctl enable kodi-gbm
+    ;;
+  boot-plasma)
+    systemctl disable kodi-gbm aerials-player display-auto.service 2>/dev/null || true
+    systemctl enable sddm
+    systemctl set-default graphical.target
+    ;;
+  boot-headless)
+    systemctl disable aerials-player kodi-gbm sddm display-auto.service 2>/dev/null || true
+    systemctl set-default multi-user.target
+    ;;
+  status)
+    echo "default-target: $(systemctl get-default)"
+    echo "hdmi: $(hdmi_connected 1 && echo connected || echo disconnected)"
+    echo "display-auto: $(systemctl is-enabled display-auto.service 2>/dev/null || true)"
+    echo "aerials-player: $(systemctl is-active aerials-player 2>/dev/null || true) (enabled: $(systemctl is-enabled aerials-player 2>/dev/null || true))"
+    echo "kodi-gbm: $(systemctl is-active kodi-gbm 2>/dev/null || true) (enabled: $(systemctl is-enabled kodi-gbm 2>/dev/null || true))"
+    echo "sddm: $(systemctl is-active sddm 2>/dev/null || true) (enabled: $(systemctl is-enabled sddm 2>/dev/null || true))"
+    ;;
+  *)
+    usage
+    ;;
+esac

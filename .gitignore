@@ -1,0 +1,13 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.log
+*.tmp
+.env
+*.secrets*
+secrets.json
+yandex_token*
+cookies*.txt

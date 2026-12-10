@@ -1,0 +1,83 @@
+# HiFi Audio Receiver — Orange Pi 3B v2.1
+
+Безакцептный беспроводной аудиоприёмник (без экрана и клавиатуры) для стереоусилителя на базе **Orange Pi 3B v2.1** (RK3566, Ampak AP6256, аудиокодек Analog RK809).
+
+## Поддерживаемые протоколы (имя в сети и Bluetooth: `HiFi-Receiver`)
+
+- **Bluetooth A2DP Sink** (`BlueZ` + `PipeWire` + `bluez_auto_agent.py`):
+  - Сопряжение без PIN-кода (`NoInputNoOutput` + автоматический `Trusted=True`).
+  - Кодеки: `LDAC`, `aptX HD`, `aptX`, `SBC-XQ`, `SBC`.
+  - **Эксклюзивная блокировка:** при подключении устройства адаптер скрывается (`Discoverable=no`, `Pairable=no`), а попытки подключения второго устройства отклоняются, пока первое не отключится.
+- **AirPlay 2** (`shairport-sync` 5.6.3 + `nqptp`):
+  - Lossless приём с iPhone / iPad / macOS в 1 тап, ресемплер `soxr`, вывод через PipeWire.
+- **Spotify Connect** (`go-librespot` v0.10.7):
+  - Zeroconf-обнаружение в локальной Wi-Fi сети, 320 kbps, гостевой режим без привязки к одному аккаунту.
+- **UPnP / DLNA** (`gmediarender` 0.3 + GStreamer PipeWire):
+  - Стриминг FLAC / WAV / MP3 / AAC с Android и ПК (BubbleUPnP, Hi-Fi Cast, Symfonium и др.).
+- **Арбитр аудиоканалов** (`audio_arbiter.py`):
+  - **Защита активного канала:** пока текущий источник играет (плюс 3 секунды паузы на смену трека), второй источник не перебивает его — автоматически глушится в PipeWire и ставится на паузу по API/D-Bus/JSON-RPC.
+  - **Таймаут простоя 60 секунд:** молчащее/поставленное на паузу подключение (Bluetooth, AirPlay, Spotify, DLNA) автоматически отключается через 60 секунд, освобождая приёмник.
+
+## Структура проекта
+
+- `install.sh` — идемпотентный скрипт развёртывания на целевой плате.
+- `config/dts/orangepi-3b-bt-speed.dts` — Device Tree Overlay для скорости `1.5 Мбит/с` на Bluetooth UART (`serial@fe650000`, PIO-режим с аппаратным `RTS/CTS` без DMA RX).
+- `config/pipewire/10-hifi-receiver.conf` — базовая частота PipeWire `44100 Гц` и увеличенные буферы (`quantum = 2048`, `min-quantum = 1024`).
+- `scripts/bluez_auto_agent.py` — D-Bus агент безакцептного сопряжения и эксклюзивной блокировки второго BT-клиента.
+- `scripts/audio_arbiter.py` — арбитр активного аудиоканала и таймаут отключения 60 секунд.
+- `config/bluetooth/main.conf` — конфигурация BlueZ (`Class = 0x20041C`, `ControllerMode = bredr`).
+- `config/wireplumber/50-hifi-receiver.conf` — отключение `seat-monitoring` для headless, приоритет кодеков, отключение suspend (`session.suspend-timeout-seconds = 0`), приоритет 3.5 мм RK809 над HDMI и будущий приоритет для внешнего USB-ЦАП.
+- `config/shairport-sync/shairport-sync.conf` — конфигурация AirPlay 2 с выводом в PipeWire.
+- `config/go-librespot/config.yml` — конфигурация Spotify Connect (`320` kbps, `avahi`, `pulseaudio`).
+- `systemd/bluez-auto-agent.service` и `systemd/user/*.service` — юниты автозапуска и автовосстановления.
+
+## Проверка и диагностика на плате
+
+```bash
+# Статус Bluetooth и видимости
+bluetoothctl show
+journalctl -u bluez-auto-agent -f
+
+# Статус PipeWire и активного аудиовыхода (должен быть Analog RK809)
+sudo -u v XDG_RUNTIME_DIR=/run/user/1000 wpctl status
+
+# Статус Wi-Fi приёмников
+sudo -u v XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
+  systemctl --user status pipewire wireplumber shairport-sync go-librespot gmediarender
+```
+
+## Переключение экрана (Auto HDMI / Hardware Aerials / Kodi / KDE Plasma)
+
+По умолчанию при старте платы активен режим **автовыбора по HDMI** (`display-auto.service` → `display-mode auto`):
+- **если HDMI-дисплей подключён** — запускается лёгкий аппаратный плеер заставок Aerials (`aerials-player.service`), который декодирует видео `1080p H.264` аппаратным блоком **VPU `rkvdec`** (`/dev/video1`, `v4l2slh264dec`), выводит zero-copy `NV12` прямо на экран (`kmssink`) и кэширует ролики на NVMe (`/mnt/nvme/aerials-cache`, без лагов по Wi‑Fi и при ~8% CPU);
+- **если дисплей не подключён** — графика (`aerials-player`, `kodi-gbm`, `sddm`) не запускается вовсе, плата работает как headless-аудиоресивер.
+
+Все аудиосервисы продолжают работать в фоне независимо от режима экрана.
+
+```bash
+# Авторежим по наличию HDMI-дисплея сейчас
+sudo display-mode auto
+
+# Включить аппаратный Aerials (rkvdec + NVMe кэш)
+sudo display-mode aerials
+
+# Временно переключиться на рабочий стол KDE Plasma
+sudo display-mode plasma
+
+# Включить полный Kodi GBM
+sudo display-mode kodi
+
+# Отключить графику (чистый headless)
+sudo display-mode headless
+
+# Изменить режим автозагрузки по умолчанию
+sudo display-mode boot-auto     # Hardware Aerials при подключённом HDMI, иначе headless (по умолчанию)
+sudo display-mode boot-aerials  # всегда запускать Hardware Aerials
+sudo display-mode boot-plasma   # всегда запускать KDE Plasma при старте
+sudo display-mode boot-kodi     # всегда запускать Kodi GBM при старте
+sudo display-mode boot-headless # всегда без графики
+sudo display-mode status        # проверить HDMI, текущий режим и автозагрузку
+```
+
+> **Примечание по железу Orange Pi 3B v2.1 (AP6256):** на некоторых ядрах Armbian при мягкой перезагрузке (`sudo reboot`) Wi-Fi модуль AP6256 на шине SDIO может не сброситься; полное снятие и подача питания (USB-C на 5–10 секунд) гарантированно поднимает `wlan0` и все сервисы автоматически.
+

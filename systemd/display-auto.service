@@ -1,0 +1,11 @@
+[Unit]
+Description=Start Hardware Aerials (rkvdec + NVMe) only if an HDMI display is connected
+After=systemd-user-sessions.service mnt-nvme.mount sound.target
+Wants=mnt-nvme.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/display-mode auto
+
+[Install]
+WantedBy=multi-user.target
