@@ -773,6 +773,7 @@
     let draggingVolume = false;
     let toastTimer = null;
     let allStations = [];
+    let favoriteStations = [];
     let selectedRadioCat = "";
     let currentFilesPath = "";
     let filesParentPath = null;
@@ -861,6 +862,7 @@
       const url = `/api/radio/stream?url=${encodeURIComponent(st.url)}`;
       playWebStream(url, "radio", "Радио в браузере", st.name);
       showToast(`Слушаем в браузере: ${st.name}`);
+      setTimeout(loadRadio, 800);
     }
 
     function playQueueTrack(idx) {
@@ -1197,8 +1199,10 @@
         const c = st.category || "Общее";
         counts.set(c, (counts.get(c) || 0) + 1);
       }
-      const cats = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, "ru"));
-      if (selectedRadioCat && !counts.has(selectedRadioCat)) selectedRadioCat = "";
+      const cats = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
+      if (selectedRadioCat && selectedRadioCat !== "__favorites__" && !counts.has(selectedRadioCat)) {
+        selectedRadioCat = "";
+      }
       els.radioCategories.replaceChildren();
       if (allStations.length === 0) return;
 
@@ -1215,6 +1219,7 @@
         els.radioCategories.appendChild(btn);
       };
       makeChip("", `Все (${allStations.length})`);
+      makeChip("__favorites__", `⭐ Любимые (${favoriteStations.length})`);
       for (const c of cats) {
         makeChip(c, `${prettyRadioCat(c)} (${counts.get(c)})`);
       }
@@ -1222,8 +1227,11 @@
 
     function renderRadioList() {
       const q = els.radioFilter.value.trim().toLowerCase();
-      const filtered = allStations.filter((s) => {
-        if (selectedRadioCat && (s.category || "Общее") !== selectedRadioCat) return false;
+      const baseList = selectedRadioCat === "__favorites__" ? favoriteStations : allStations;
+      const filtered = baseList.filter((s) => {
+        if (selectedRadioCat && selectedRadioCat !== "__favorites__" && (s.category || "Общее") !== selectedRadioCat) {
+          return false;
+        }
         if (!q) return true;
         return (
           (s.name || "").toLowerCase().includes(q) ||
@@ -1235,9 +1243,13 @@
       if (filtered.length === 0) {
         const empty = document.createElement("div");
         empty.className = "sub";
-        empty.textContent = allStations.length === 0
-          ? "Плейлисты в /mnt/nvme/Radio не найдены (будут видны после подключения платы)"
-          : "Ничего не найдено по фильтру";
+        if (allStations.length === 0) {
+          empty.textContent = "Плейлисты в /mnt/nvme/Radio не найдены (будут видны после подключения платы)";
+        } else if (selectedRadioCat === "__favorites__" && favoriteStations.length === 0) {
+          empty.textContent = "Пока нет частых станций — запустите любую станцию кнопкой ▶ На плату или 🎧 Здесь, и самые популярные появятся здесь автоматически";
+        } else {
+          empty.textContent = "Ничего не найдено по фильтру";
+        }
         els.radioList.appendChild(empty);
         return;
       }
@@ -1255,6 +1267,13 @@
         catBadge.className = "badge";
         catBadge.textContent = prettyRadioCat(st.category);
         meta.appendChild(catBadge);
+        if (Number(st.plays || 0) > 0) {
+          const playBadge = document.createElement("span");
+          playBadge.className = "badge warn";
+          playBadge.textContent = `⭐ ${st.plays}`;
+          playBadge.title = "Количество включений";
+          meta.appendChild(playBadge);
+        }
         main.appendChild(title);
         main.appendChild(meta);
 
@@ -1276,6 +1295,7 @@
           try {
             await api("/api/radio/play", "POST", { url: st.url, name: st.name });
             showToast(`Радио на плате: ${st.name}`);
+            loadRadio();
             refresh();
           } catch (err) { showToast(`Радио: ${err.message}`); }
           finally { btn.disabled = false; }
@@ -1292,6 +1312,7 @@
       try {
         const data = await api("/api/radio");
         allStations = data.stations || [];
+        favoriteStations = data.favorites || [];
         renderRadioCategories();
         renderRadioList();
       } catch (err) { showToast(`Радио: ${err.message}`); }

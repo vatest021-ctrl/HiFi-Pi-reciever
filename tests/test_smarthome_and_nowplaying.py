@@ -286,6 +286,7 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
         arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
         arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
 
+        radio_stats = os.path.join(self.tmpdir.name, "radio_stats.json")
         web_srv = rw.create_server(
             host="127.0.0.1",
             port=0,
@@ -294,6 +295,7 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             display_bin="/nonexistent/display-mode",
             kodi_url=kodi_url,
             radio_dir=radio_dir,
+            radio_stats_path=radio_stats,
         )
         threading.Thread(target=web_srv.serve_forever, daemon=True).start()
         web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
@@ -315,21 +317,41 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
 
             repo_radio_dir = os.path.abspath(os.path.join(WEB_DIR, "..", "config", "radio"))
             repo_stations = rw.parse_radio_stations(repo_radio_dir)
-            self.assertEqual(len(repo_stations), 127)
-            self.assertGreaterEqual(len({s["category"] for s in repo_stations}), 10)
+            self.assertGreaterEqual(len(repo_stations), 200)
+            self.assertEqual(len(repo_stations), 221)
+            cats = {s["category"] for s in repo_stations}
+            self.assertEqual(len(cats), 11)
+            rr_count = sum(1 for s in repo_stations if s["category"] == "02. Радио Рекорд")
+            self.assertEqual(rr_count, 117)
 
             code, kodi_res = _http_req(f"{web_url}/api/kodi/rpc", "POST", {"action": "scan_audio"})
             self.assertEqual(code, 200)
             self.assertEqual(kodi_calls[-1]["method"], "AudioLibrary.Scan")
 
-            code, play_res = _http_req(
-                f"{web_url}/api/radio/play",
-                "POST",
-                {"url": "https://stream.example.com/europa", "name": "Europa Plus"},
-            )
-            self.assertEqual(code, 200)
+            # Play Europa Plus x1 and Record x2 -> favorites ranked & 00. Любимые synced without stealing canonical categories
+            for st_name, st_url in [
+                ("Europa Plus", "https://stream.example.com/europa"),
+                ("Record", "https://stream.example.com/record"),
+                ("Record", "https://stream.example.com/record"),
+            ]:
+                code, play_res = _http_req(
+                    f"{web_url}/api/radio/play",
+                    "POST",
+                    {"url": st_url, "name": st_name},
+                )
+                self.assertEqual(code, 200)
             self.assertEqual(kodi_calls[-1]["method"], "Player.Open")
-            self.assertEqual(kodi_calls[-1]["params"]["item"]["file"], "https://stream.example.com/europa")
+            self.assertEqual(kodi_calls[-1]["params"]["item"]["file"], "https://stream.example.com/record")
+
+            code, rad_data2 = _http_req(f"{web_url}/api/radio")
+            self.assertEqual(code, 200)
+            self.assertEqual(len(rad_data2["stations"]), 2)
+            self.assertEqual(
+                [(f["name"], f["plays"]) for f in rad_data2["favorites"]],
+                [("Record", 2), ("Europa Plus", 1)],
+            )
+            fav_files = sorted(os.listdir(os.path.join(radio_dir, rw.FAVORITES_DIR_NAME)))
+            self.assertEqual(fav_files, ["01. Record.strm", "02. Europa Plus.strm"])
         finally:
             web_srv.shutdown()
             web_srv.server_close()
@@ -509,6 +531,7 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             display_bin="/nonexistent/display-mode",
             radio_dir=radio_dir,
             music_dir=music_dir,
+            radio_stats_path=os.path.join(self.tmpdir.name, "stream_stats.json"),
             monitor_source="test_monitor.monitor",
             popen_fn=fake_popen,
         )
@@ -586,6 +609,8 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertIn("/api/stream/live", html)
             self.assertIn("/api/radio/stream", html)
             self.assertIn("/api/files/stream", html)
+            self.assertIn("__favorites__", html)
+            self.assertIn("Любимые", html)
         finally:
             web_srv.shutdown()
             web_srv.server_close()

@@ -16,6 +16,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -40,6 +42,14 @@ EQ_PREFS_PATH = os.environ.get(
     "HIFI_EQ_PREFS_PATH",
     os.path.expanduser("~/.local/state/hifi-receiver/eq.json"),
 )
+RADIO_STATS_PATH = os.environ.get(
+    "HIFI_RADIO_STATS_PATH",
+    os.path.expanduser("~/.local/state/hifi-receiver/radio_stats.json"),
+)
+FAVORITES_DIR_NAME = "00. Любимые"
+FAVORITES_LIMIT = 20
+_RADIO_STATS_LOCK = threading.Lock()
+_RECENT_STREAM_COUNTS = {}
 RECEIVER_WEB_HOST = os.environ.get("RECEIVER_WEB_HOST", "0.0.0.0")
 RECEIVER_WEB_PORT = int(os.environ.get("RECEIVER_WEB_PORT", "8091"))
 DISPLAY_MODE_BIN = os.environ.get("DISPLAY_MODE_BIN", "/usr/local/bin/display-mode")
@@ -377,7 +387,14 @@ def parse_radio_stations(radio_dir=RADIO_DIR):
     seen = set()
     real_root = os.path.realpath(radio_dir)
     for cur_root, dirnames, filenames in os.walk(real_root):
-        dirnames[:] = sorted([d for d in dirnames if not d.startswith(".")], key=lambda s: s.lower())
+        dirnames[:] = sorted(
+            [
+                d
+                for d in dirnames
+                if not d.startswith(".") and d.lower() != FAVORITES_DIR_NAME.lower()
+            ],
+            key=lambda s: s.lower(),
+        )
         rel_dir = os.path.relpath(cur_root, real_root)
         folder_cat = "" if rel_dir in (".", "") else rel_dir.replace("\\", "/")
         for fname in sorted(filenames, key=lambda s: s.lower()):
@@ -438,6 +455,110 @@ def parse_radio_stations(radio_dir=RADIO_DIR):
                 except Exception:
                     pass
     return stations
+
+
+def load_radio_stats(stats_path=RADIO_STATS_PATH):
+    """Load persisted radio station play counters keyed by stream URL."""
+    if not stats_path:
+        return {}
+    try:
+        with open(stats_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return data
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+    return {}
+
+
+def _safe_strm_filename(name):
+    cleaned = re.sub(r'[\\/:*?"<>|]+', " ", str(name or "Station")).strip()
+    cleaned = re.sub(r"\s+", " ", cleaned)
+    return cleaned or "Station"
+
+
+def enrich_radio_stations(stations, stats_path=RADIO_STATS_PATH, fav_limit=FAVORITES_LIMIT):
+    """Attach play counts to stations and compute top-played favorites list."""
+    stats = load_radio_stats(stats_path)
+    enriched = []
+    for st in stations:
+        item = dict(st)
+        entry = stats.get(item.get("url", ""), {}) if isinstance(stats, dict) else {}
+        item["plays"] = int(entry.get("plays", 0) or 0)
+        item["last_played"] = float(entry.get("last_played", 0.0) or 0.0)
+        enriched.append(item)
+
+    played = [s for s in enriched if s["plays"] > 0]
+    played.sort(key=lambda s: (-s["plays"], -s["last_played"], (s.get("name") or "").lower()))
+    return enriched, played[:fav_limit]
+
+
+def sync_favorites_folder(stations, stats_path=RADIO_STATS_PATH, radio_dir=RADIO_DIR, fav_limit=FAVORITES_LIMIT):
+    """Mirror top-played stations into <radio_dir>/00. Любимые for Kodi."""
+    if not radio_dir or not os.path.isdir(radio_dir) or not os.access(radio_dir, os.W_OK):
+        return
+    _enriched, favs = enrich_radio_stations(stations, stats_path=stats_path, fav_limit=fav_limit)
+    fav_dir = os.path.join(radio_dir, FAVORITES_DIR_NAME)
+    if not favs:
+        return
+    os.makedirs(fav_dir, exist_ok=True)
+    expected = {}
+    for idx, st in enumerate(favs, start=1):
+        fname = f"{idx:02d}. {_safe_strm_filename(st.get('name'))}.strm"
+        expected[fname] = st["url"] + "\n"
+    for old_name in os.listdir(fav_dir):
+        if old_name.endswith(".strm") and old_name not in expected:
+            try:
+                os.remove(os.path.join(fav_dir, old_name))
+            except OSError:
+                pass
+    for fname, content in expected.items():
+        fpath = os.path.join(fav_dir, fname)
+        try:
+            with open(fpath, "w", encoding="utf-8") as fh:
+                fh.write(content)
+        except OSError:
+            pass
+
+
+def record_radio_play(
+    url,
+    name="",
+    stats_path=RADIO_STATS_PATH,
+    radio_dir=RADIO_DIR,
+    debounce_sec=0.0,
+):
+    """Increment play count for url cleanly and sync Kodi favorites folder."""
+    if not url or not stats_path:
+        return
+    now = time.monotonic()
+    with _RADIO_STATS_LOCK:
+        if debounce_sec > 0:
+            prev = _RECENT_STREAM_COUNTS.get(url, 0.0)
+            if now - prev < debounce_sec:
+                return
+            _RECENT_STREAM_COUNTS[url] = now
+
+        stats = load_radio_stats(stats_path)
+        entry = stats.get(url) if isinstance(stats.get(url), dict) else {}
+        plays = int(entry.get("plays", 0) or 0) + 1
+        stats[url] = {
+            "plays": plays,
+            "last_played": time.time(),
+            "name": (name or entry.get("name") or "").strip(),
+        }
+        os.makedirs(os.path.dirname(os.path.abspath(stats_path)), exist_ok=True)
+        tmp_path = f"{stats_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(stats, fh, ensure_ascii=False, indent=2)
+        os.replace(tmp_path, stats_path)
+
+    if radio_dir:
+        try:
+            stations = parse_radio_stations(radio_dir)
+            sync_favorites_folder(stations, stats_path=stats_path, radio_dir=radio_dir)
+        except Exception:
+            pass
 
 
 def kodi_rpc_call(method, params=None, kodi_url=KODI_RPC_URL, timeout=2.5):
@@ -824,6 +945,7 @@ def make_web_handler(
     music_dir=MUSIC_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
+    radio_stats_path=RADIO_STATS_PATH,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
 ):
@@ -1015,10 +1137,19 @@ def make_web_handler(
             if parsed.scheme not in ("http", "https"):
                 self._send_json(400, {"ok": False, "error": "Unsupported radio URL scheme"}, head_only=head_only)
                 return
-            allowed_urls = {s["url"] for s in parse_radio_stations(radio_dir)}
-            if url not in allowed_urls:
+            stations = parse_radio_stations(radio_dir)
+            by_url = {s["url"]: s for s in stations}
+            if url not in by_url:
                 self._send_json(403, {"ok": False, "error": "Radio station not configured"}, head_only=head_only)
                 return
+            if not head_only:
+                record_radio_play(
+                    url,
+                    name=by_url[url].get("name", ""),
+                    stats_path=radio_stats_path,
+                    radio_dir=radio_dir,
+                    debounce_sec=10.0,
+                )
             self._stream_subprocess_audio(build_radio_stream_cmd(url), head_only=head_only)
 
         def _serve_live_stream(self, head_only=False):
@@ -1166,7 +1297,16 @@ def make_web_handler(
                 return
             if path == "/api/radio":
                 stations = parse_radio_stations(radio_dir)
-                self._send_json(200, {"ok": True, "radio_dir": radio_dir, "stations": stations})
+                enriched, favorites = enrich_radio_stations(stations, stats_path=radio_stats_path)
+                self._send_json(
+                    200,
+                    {
+                        "ok": True,
+                        "radio_dir": radio_dir,
+                        "stations": enriched,
+                        "favorites": favorites,
+                    },
+                )
                 return
             if path == "/api/files":
                 params = urllib.parse.parse_qs(query_str)
@@ -1284,6 +1424,12 @@ def make_web_handler(
                 forward_arbiter("/sources/select", "POST", {"source": "kodi"}, arbiter_url=arbiter_url, timeout=3.0)
                 try:
                     res = kodi_rpc_call("Player.Open", {"item": {"file": url}}, kodi_url=kodi_url)
+                    record_radio_play(
+                        url,
+                        name=str(body.get("name", "")).strip(),
+                        stats_path=radio_stats_path,
+                        radio_dir=radio_dir,
+                    )
                     self._send_json(200, {"ok": True, "result": res.get("result")})
                 except Exception as exc:
                     self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
@@ -1362,6 +1508,7 @@ def create_server(
     music_dir=MUSIC_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
+    radio_stats_path=RADIO_STATS_PATH,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
 ):
@@ -1375,6 +1522,7 @@ def create_server(
         music_dir=music_dir,
         eq_prefs_path=eq_prefs_path,
         eq_conf_path=eq_conf_path,
+        radio_stats_path=radio_stats_path,
         monitor_source=monitor_source,
         popen_fn=popen_fn,
     )
