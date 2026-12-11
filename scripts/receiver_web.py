@@ -32,6 +32,7 @@ log = logging.getLogger("receiver-web")
 
 ARBITER_API_URL = os.environ.get("ARBITER_API_URL", "http://127.0.0.1:3680").rstrip("/")
 SMARTHOME_API_URL = os.environ.get("SMARTHOME_API_URL", "http://127.0.0.1:3681").rstrip("/")
+GRABBER_API_URL = os.environ.get("GRABBER_API_URL", "http://127.0.0.1:8090").rstrip("/")
 KODI_RPC_URL = os.environ.get("KODI_RPC_URL", "http://127.0.0.1:8080/jsonrpc")
 RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
 MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
@@ -1265,6 +1266,7 @@ def apply_eq_settings(
 def make_web_handler(
     arbiter_url=ARBITER_API_URL,
     smarthome_url=SMARTHOME_API_URL,
+    grabber_url=GRABBER_API_URL,
     web_dir=None,
     display_bin=DISPLAY_MODE_BIN,
     kodi_url=KODI_RPC_URL,
@@ -1589,6 +1591,10 @@ def make_web_handler(
             if path == "/health":
                 self._send_json(200, {"ok": True})
                 return
+            if path == "/api/wishlist":
+                code, resp = forward_arbiter("/api/wishlist", method="GET", arbiter_url=grabber_url, timeout=4.0)
+                self._send_json(code, resp)
+                return
             if path == "/api/status":
                 code, status = forward_arbiter("/status", method="GET", arbiter_url=arbiter_url)
                 if code == 200:
@@ -1738,6 +1744,17 @@ def make_web_handler(
                 self._send_json(code, resp)
                 return
 
+            if path in ("/api/wishlist/add", "/api/wishlist/retry", "/api/wishlist/delete"):
+                code, resp = forward_arbiter(
+                    path,
+                    method="POST",
+                    payload=body,
+                    arbiter_url=grabber_url,
+                    timeout=6.0,
+                )
+                self._send_json(code, resp)
+                return
+
             if path == "/api/services/restart":
                 svc = str(body.get("service", "")).strip()
                 ok, msg = restart_user_service(svc)
@@ -1849,6 +1866,7 @@ def create_server(
     port=RECEIVER_WEB_PORT,
     arbiter_url=ARBITER_API_URL,
     smarthome_url=SMARTHOME_API_URL,
+    grabber_url=GRABBER_API_URL,
     web_dir=None,
     display_bin=DISPLAY_MODE_BIN,
     kodi_url=KODI_RPC_URL,
@@ -1863,6 +1881,7 @@ def create_server(
     handler = make_web_handler(
         arbiter_url=arbiter_url,
         smarthome_url=smarthome_url,
+        grabber_url=grabber_url,
         web_dir=web_dir,
         display_bin=display_bin,
         kodi_url=kodi_url,

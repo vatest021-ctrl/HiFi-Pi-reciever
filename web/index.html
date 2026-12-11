@@ -402,6 +402,7 @@
           <div id="miniMeta" class="mini-meta">Канал свободен</div>
         </div>
         <div class="mini-ctrl">
+          <button id="boardWishlistBtn" class="btn sm hidden" type="button" title="Добавить играющий трек в автопоиск и скачивание">⬇ В поиск</button>
           <button id="webLiveBtn" class="btn sm" type="button" title="Слушать то, что сейчас играет на плате">🎧 Эфир с платы</button>
           <button class="btn sm js-mini-ctrl" data-act="previous" title="Предыдущий">⏮</button>
           <button class="btn sm primary js-mini-ctrl" data-act="play_pause" title="Пауза / Плей">⏯</button>
@@ -417,6 +418,7 @@
             <div id="webPlayerTitle" class="mini-title">Готово</div>
           </div>
           <div class="row-actions">
+            <button id="webWishlistBtn" class="btn sm hidden" type="button" title="Добавить трек с радио в автопоиск и скачивание">⬇ В поиск</button>
             <button id="webPrevBtn" class="btn sm hidden" type="button" title="Предыдущий трек в браузере">⏮</button>
             <button id="webNextBtn" class="btn sm hidden" type="button" title="Следующий трек в браузере">⏭</button>
             <button id="webStopBtn" class="btn sm danger" type="button" title="Остановить воспроизведение в браузере">⏹ Стоп</button>
@@ -581,6 +583,23 @@
           <button class="btn sm js-kodi-btn" data-act="vol_down">Kodi -</button>
           <button class="btn sm js-kodi-btn" data-act="vol_up">Kodi +</button>
         </div>
+      </div>
+
+      <div class="card" id="wishlistCard">
+        <div class="card-title">
+          <span>Автопоиск и скачивание <span id="wishlistCountBadge" class="badge">0</span></span>
+          <div class="row-actions">
+            <button id="retryWishlistBtn" class="btn sm" type="button">Повторить ошибки</button>
+            <button id="clearWishlistBtn" class="btn sm" type="button">Очистить готовые</button>
+            <button id="reloadWishlistBtn" class="btn sm" type="button">Обновить</button>
+          </div>
+        </div>
+        <div class="sub">Ищет в Яндекс Музыке (в лучшем качестве), при отсутствии — на YouTube, и сохраняет в /mnt/nvme/Music/AutoSearch</div>
+        <div class="row-actions">
+          <input id="wishlistQueryInput" class="input-text" style="flex:1;" type="text" placeholder="Исполнитель - Название трека..." />
+          <button id="addWishlistBtn" class="btn sm primary" type="button">⬇ Найти и скачать</button>
+        </div>
+        <div id="wishlistList" class="list"></div>
       </div>
 
       <div class="card">
@@ -818,6 +837,15 @@
       webPrevBtn: document.getElementById("webPrevBtn"),
       webNextBtn: document.getElementById("webNextBtn"),
       webStopBtn: document.getElementById("webStopBtn"),
+      boardWishlistBtn: document.getElementById("boardWishlistBtn"),
+      webWishlistBtn: document.getElementById("webWishlistBtn"),
+      wishlistCountBadge: document.getElementById("wishlistCountBadge"),
+      retryWishlistBtn: document.getElementById("retryWishlistBtn"),
+      clearWishlistBtn: document.getElementById("clearWishlistBtn"),
+      reloadWishlistBtn: document.getElementById("reloadWishlistBtn"),
+      wishlistQueryInput: document.getElementById("wishlistQueryInput"),
+      addWishlistBtn: document.getElementById("addWishlistBtn"),
+      wishlistList: document.getElementById("wishlistList"),
       webAudio: document.getElementById("webAudio"),
       toast: document.getElementById("toast"),
     };
@@ -847,6 +875,199 @@
     let boardNowPlayingActive = false;
     let activeBrowserRadio = null;
     let browserRadioNpTimer = null;
+    let wishlistItems = [];
+    let currentBoardTrack = null;
+    let currentWebTrack = null;
+    let wishlistPollTimer = null;
+
+    function normSearchKey(text) {
+      return String(text || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9\u0400-\u04ff]+/gi, " ")
+        .trim()
+        .replace(/\s+/g, " ");
+    }
+
+    function extractSearchableTrack({ active, title, artist, station, source, sourceLabel }) {
+      if (!active) return null;
+      const t = String(title || "").trim();
+      const a = String(artist || "").trim();
+      const st = String(station || "").trim();
+      const srcLabel = String(sourceLabel || "").trim();
+      if (!t && !a) return null;
+      const cleanT = t.replace(/^\d+\.\s*/, "").trim();
+      if (!a) {
+        if (!cleanT || cleanT === "Воспроизведение" || cleanT === srcLabel) return null;
+        if (source === "radio") {
+          const looksCombined = cleanT.includes(" - ") || cleanT.includes(" — ");
+          if (!looksCombined && (cleanT === st || /^Радио\b/i.test(cleanT))) return null;
+        }
+      }
+      const query = a && cleanT ? `${a} - ${cleanT}` : (cleanT || a);
+      if (!normSearchKey(query)) return null;
+      return {
+        query,
+        artist: a,
+        title: cleanT,
+        station: st,
+        source_name: srcLabel || source || "",
+      };
+    }
+
+    function findWishlistMatch(trackInfo) {
+      if (!trackInfo || !trackInfo.query) return null;
+      const key = normSearchKey(trackInfo.query);
+      return wishlistItems.find((w) => normSearchKey(w.query) === key) || null;
+    }
+
+    function applyWishlistButtonState(btn, trackInfo) {
+      if (!btn) return;
+      if (!trackInfo) {
+        btn.classList.add("hidden");
+        return;
+      }
+      btn.classList.remove("hidden");
+      const match = findWishlistMatch(trackInfo);
+      if (match && match.status === "downloaded") {
+        btn.className = "btn sm success";
+        btn.textContent = "✓ Скачан";
+        btn.title = `Уже в библиотеке: ${trackInfo.query}`;
+      } else if (match && (match.status === "queued" || match.status === "downloading")) {
+        btn.className = "btn sm primary";
+        btn.textContent = "⏳ В поиске";
+        btn.title = `Идёт поиск/скачивание: ${trackInfo.query}`;
+      } else if (match && match.status === "error") {
+        btn.className = "btn sm warn";
+        btn.textContent = "↻ Повторить";
+        btn.title = `Ошибка поиска (${match.error || "?"}) — нажми для повтора`;
+      } else {
+        btn.className = "btn sm";
+        btn.textContent = "⬇ В поиск";
+        btn.title = `Добавить «${trackInfo.query}» в автопоиск и скачивание`;
+      }
+    }
+
+    function updateWishlistButtons() {
+      applyWishlistButtonState(els.boardWishlistBtn, currentBoardTrack);
+      applyWishlistButtonState(els.webWishlistBtn, webMode === "radio" ? currentWebTrack : null);
+    }
+
+    const WISHLIST_STATUS_LABELS = {
+      queued: ["В очереди", "badge"],
+      downloading: ["Скачивается", "badge live"],
+      downloaded: ["Скачан", "badge ok"],
+      error: ["Ошибка", "badge off"],
+    };
+    const WISHLIST_VIA_LABELS = {
+      yandex: "Яндекс Музыка",
+      youtube: "YouTube",
+      existing: "Уже на диске",
+    };
+
+    function renderWishlist() {
+      els.wishlistCountBadge.textContent = String(wishlistItems.length);
+      els.wishlistList.replaceChildren();
+      if (!wishlistItems.length) {
+        const empty = document.createElement("div");
+        empty.className = "sub";
+        empty.textContent = "Список автопоиска пуст — нажмите «⬇ В поиск» на играющем треке или введите запрос выше";
+        els.wishlistList.appendChild(empty);
+      } else {
+        for (const w of wishlistItems) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = w.query || "Без названия";
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          const [stText, stCls] = WISHLIST_STATUS_LABELS[w.status] || [w.status || "—", "badge"];
+          const pill = document.createElement("span");
+          pill.className = stCls;
+          pill.textContent = stText;
+          meta.appendChild(pill);
+          const extra = [];
+          if (w.station) extra.push(`Радио: ${w.station}`);
+          else if (w.source_name) extra.push(w.source_name);
+          if (w.resolved_via) extra.push(WISHLIST_VIA_LABELS[w.resolved_via] || w.resolved_via);
+          if (w.error) extra.push(w.error);
+          if (extra.length) {
+            const infoSpan = document.createElement("span");
+            infoSpan.textContent = extra.join(" · ");
+            meta.appendChild(infoSpan);
+          }
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const delBtn = document.createElement("button");
+          delBtn.className = "btn sm danger";
+          delBtn.type = "button";
+          delBtn.textContent = "✕";
+          delBtn.title = "Удалить из списка";
+          delBtn.addEventListener("click", async () => {
+            delBtn.disabled = true;
+            try {
+              const r = await api("/api/wishlist/delete", "POST", { id: w.id });
+              wishlistItems = r.items || [];
+              renderWishlist();
+              updateWishlistButtons();
+            } catch (err) {
+              showToast(`Удаление: ${err.message}`);
+            } finally {
+              delBtn.disabled = false;
+            }
+          });
+          actions.appendChild(delBtn);
+          row.appendChild(main);
+          row.appendChild(actions);
+          els.wishlistList.appendChild(row);
+        }
+      }
+
+      const hasPending = wishlistItems.some((w) => w.status === "queued" || w.status === "downloading");
+      if (hasPending && !wishlistPollTimer) {
+        wishlistPollTimer = setInterval(() => loadWishlist(true), 3500);
+      } else if (!hasPending && wishlistPollTimer) {
+        clearInterval(wishlistPollTimer);
+        wishlistPollTimer = null;
+      }
+    }
+
+    async function loadWishlist(silent = false) {
+      try {
+        const res = await api("/api/wishlist");
+        wishlistItems = res.items || [];
+        renderWishlist();
+        updateWishlistButtons();
+      } catch (err) {
+        if (!silent) showToast(`Автопоиск: ${err.message}`);
+      }
+    }
+
+    async function addTrackToWishlist(trackInfo) {
+      if (!trackInfo || !trackInfo.query) {
+        showToast("Нет названия трека для поиска");
+        return;
+      }
+      try {
+        const res = await api("/api/wishlist/add", "POST", trackInfo);
+        wishlistItems = res.items || wishlistItems;
+        renderWishlist();
+        updateWishlistButtons();
+        if (res.created) {
+          showToast(`Добавлено в автопоиск: ${trackInfo.query}`);
+        } else {
+          const st = res.item && res.item.status;
+          showToast(st === "downloaded" ? `Трек уже скачан: ${trackInfo.query}` : `Уже в списке поиска: ${trackInfo.query}`);
+        }
+      } catch (err) {
+        showToast(`Автопоиск: ${err.message}`);
+      }
+    }
 
     function showToast(msg) {
       els.toast.textContent = msg;
@@ -870,6 +1091,7 @@
       els.webPrevBtn.disabled = !hasQueue || webQueueIndex <= 0;
       els.webNextBtn.disabled = !hasQueue || webQueueIndex >= webQueue.length - 1;
       updateDockSticky();
+      updateWishlistButtons();
     }
 
     function setMediaMeta(title, artist = "HiFi-Receiver", artUrl = "") {
@@ -887,10 +1109,12 @@
 
     function stopBrowserRadioPolling() {
       activeBrowserRadio = null;
+      currentWebTrack = null;
       if (browserRadioNpTimer) {
         clearInterval(browserRadioNpTimer);
         browserRadioNpTimer = null;
       }
+      updateWishlistButtons();
     }
 
     async function refreshBrowserRadioNowPlaying() {
@@ -914,6 +1138,15 @@
           els.webPlayerTitle.textContent = station || activeBrowserRadio.name;
           setMediaMeta(station || activeBrowserRadio.name, "Интернет-радио", res.art_url || "");
         }
+        currentWebTrack = extractSearchableTrack({
+          active: true,
+          title,
+          artist,
+          station,
+          source: "radio",
+          sourceLabel: `Радио · ${station}`,
+        });
+        updateWishlistButtons();
       } catch (_e) {}
     }
 
@@ -1059,6 +1292,7 @@
       if (tabId === "media") {
         if (allStations.length === 0) loadRadio();
         loadFiles(currentFilesPath);
+        loadWishlist(true);
       }
       if (tabId === "system") loadSystem();
     }
@@ -1103,12 +1337,22 @@
         }
         els.miniMeta.textContent = metaParts.join(" · ") || "Активный источник";
         lastBoardTitle = `${els.miniTitle.textContent}${np.artist ? " — " + np.artist : ""}`;
+        currentBoardTrack = extractSearchableTrack({
+          active: true,
+          title: np.title || "",
+          artist: np.artist || "",
+          station: np.station || "",
+          source: np.source || "",
+          sourceLabel: np.source_label || "",
+        });
       } else {
         els.miniStateBadge.style.display = "none";
         els.miniTitle.textContent = "Ничего не играет";
         els.miniMeta.textContent = "Канал свободен";
         lastBoardTitle = "Ничего не играет";
+        currentBoardTrack = null;
       }
+      updateWishlistButtons();
       updateDockSticky();
       if (webMode === "live") {
         els.webPlayerTitle.textContent = lastBoardTitle === "Ничего не играет"
@@ -1940,7 +2184,46 @@
     });
     updateScrollTopBtn();
 
+    els.boardWishlistBtn.addEventListener("click", () => addTrackToWishlist(currentBoardTrack));
+    els.webWishlistBtn.addEventListener("click", () => addTrackToWishlist(currentWebTrack));
+    els.addWishlistBtn.addEventListener("click", () => {
+      const q = els.wishlistQueryInput.value.trim();
+      if (!q) {
+        showToast("Введите исполнителя и название трека");
+        return;
+      }
+      addTrackToWishlist({ query: q, source_name: "Вручную" }).then(() => {
+        els.wishlistQueryInput.value = "";
+      });
+    });
+    els.wishlistQueryInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        els.addWishlistBtn.click();
+      }
+    });
+    els.retryWishlistBtn.addEventListener("click", async () => {
+      try {
+        const r = await api("/api/wishlist/retry", "POST", {});
+        wishlistItems = r.items || wishlistItems;
+        renderWishlist();
+        updateWishlistButtons();
+        showToast(r.retried ? `Повторно запущено: ${r.retried}` : "Нет треков с ошибкой");
+      } catch (err) { showToast(`Повтор: ${err.message}`); }
+    });
+    els.clearWishlistBtn.addEventListener("click", async () => {
+      try {
+        const r = await api("/api/wishlist/delete", "POST", { clear_done: true });
+        wishlistItems = r.items || wishlistItems;
+        renderWishlist();
+        updateWishlistButtons();
+        showToast(r.removed ? `Очищено готовых: ${r.removed}` : "Нет скачанных треков для очистки");
+      } catch (err) { showToast(`Очистка: ${err.message}`); }
+    });
+    els.reloadWishlistBtn.addEventListener("click", () => loadWishlist(false));
+
     refresh();
+    loadWishlist(true);
     setInterval(refresh, 2000);
   </script>
 </body>

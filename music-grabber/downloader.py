@@ -12,7 +12,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 for _cand in ("/usr/local/bin", str(Path(__file__).resolve().parent.parent / "scripts")):
     if os.path.isdir(_cand) and _cand not in sys.path:
@@ -37,11 +37,28 @@ BT_GATE_YM = AdaptiveDownloadGate(normal_workers=6)
 
 CONFIG_DIR = Path.home() / ".config" / "music-grabber"
 CONFIG_FILE = CONFIG_DIR / "config.json"
+WISHLIST_FILE = Path(os.environ.get("HIFI_WISHLIST_FILE", str(CONFIG_DIR / "wishlist.json")))
 COOKIES_FILE = CONFIG_DIR / "youtube_cookies.txt"
-MUSIC_ROOT = Path("/mnt/nvme/Music")
+MUSIC_ROOT = Path(os.environ.get("HIFI_MUSIC_ROOT", "/mnt/nvme/Music"))
 VENV_BIN = Path.home() / ".local" / "share" / "music-grabber" / "venv" / "bin"
 AUDIO_EXTS = ("mp3", "m4a", "opus", "flac", "ogg", "wav")
 VALID_FORMATS = {"original", "mp3", "m4a", "opus", "flac"}
+VALID_SOURCES = {"youtube", "spotify", "yandex", "search"}
+
+
+def _norm_search_text(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[^\w]+", " ", (text or "").lower())).strip()
+
+
+class _QuietYdlLogger:
+    def debug(self, msg):
+        pass
+
+    def warning(self, msg):
+        pass
+
+    def error(self, msg):
+        pass
 
 
 def sanitize_filename(name: str) -> str:
@@ -83,6 +100,8 @@ def save_config(
 
 def detect_source(url: str) -> str:
     u = url.strip().lower()
+    if u.startswith("search:"):
+        return "search"
     if u.startswith("ym:") or "music.yandex." in u:
         return "yandex"
     if "open.spotify.com" in u or u.startswith("spotify:"):
@@ -135,6 +154,7 @@ class Job:
     errors: int = 0
     percent: float = 0.0
     active_tracks: List[str] = field(default_factory=list)
+    wishlist_id: str = ""
     _log_lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     def log(self, line: str) -> None:
@@ -201,21 +221,217 @@ class Job:
                 "errors": self.errors,
                 "percent": self.percent,
                 "active_tracks": list(self.active_tracks),
+                "wishlist_id": self.wishlist_id,
             }
 
 
 class DownloadManager:
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        wishlist_path: Optional[Path] = None,
+        music_root: Optional[Path] = None,
+        start_worker: bool = True,
+    ) -> None:
         self._q: "queue.Queue[Job]" = queue.Queue()
         self._jobs: List[Job] = []
         self._lock = threading.Lock()
-        self._worker = threading.Thread(target=self._run_loop, daemon=True)
-        self._worker.start()
+        self._wishlist_path = Path(wishlist_path) if wishlist_path is not None else WISHLIST_FILE
+        self._music_root = Path(music_root) if music_root is not None else MUSIC_ROOT
+        self._wishlist_lock = threading.Lock()
+        self._wishlist: List[dict] = self._load_wishlist()
+        self._worker: Optional[threading.Thread] = None
+        if start_worker:
+            self._worker = threading.Thread(target=self._run_loop, daemon=True)
+            self._worker.start()
+            self._requeue_pending_wishlist()
 
-    def enqueue(self, url: str, fmt: str = "original", source: Optional[str] = None) -> Job:
+    def _load_wishlist(self) -> List[dict]:
+        if not self._wishlist_path.exists():
+            return []
+        try:
+            data = json.loads(self._wishlist_path.read_text(encoding="utf-8"))
+            if isinstance(data, list):
+                out = []
+                for item in data:
+                    if isinstance(item, dict) and str(item.get("query", "")).strip():
+                        row = dict(item)
+                        if row.get("status") == "downloading":
+                            row["status"] = "queued"
+                        out.append(row)
+                return out
+        except Exception:
+            pass
+        return []
+
+    def _save_wishlist_unlocked(self) -> None:
+        self._wishlist_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._wishlist_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self._wishlist, indent=2, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(self._wishlist_path)
+
+    def _requeue_pending_wishlist(self) -> None:
+        with self._wishlist_lock:
+            pending = [dict(it) for it in reversed(self._wishlist) if it.get("status") == "queued"]
+        for it in pending:
+            self.enqueue(
+                url=f"search:{it['query']}",
+                fmt=it.get("fmt") or "original",
+                source="search",
+                wishlist_id=it["id"],
+            )
+
+    def list_wishlist(self) -> List[dict]:
+        with self._wishlist_lock:
+            return [dict(item) for item in self._wishlist]
+
+    def _update_wishlist_item(self, wishlist_id: str, **fields) -> None:
+        if not wishlist_id:
+            return
+        with self._wishlist_lock:
+            for item in self._wishlist:
+                if item.get("id") == wishlist_id:
+                    item.update(fields)
+                    item["updated_at"] = time.time()
+                    self._save_wishlist_unlocked()
+                    return
+
+    def add_wishlist_item(
+        self,
+        query: str = "",
+        *,
+        artist: str = "",
+        title: str = "",
+        station: str = "",
+        source_name: str = "",
+        fmt: str = "original",
+        auto_enqueue: bool = True,
+    ) -> Tuple[dict, bool]:
+        q_clean = re.sub(r"\s+", " ", (query or "").strip())
+        a_clean = re.sub(r"\s+", " ", (artist or "").strip())
+        t_clean = re.sub(r"\s+", " ", (title or "").strip())
+        if not q_clean:
+            if a_clean and t_clean:
+                q_clean = f"{a_clean} - {t_clean}"
+            else:
+                q_clean = t_clean or a_clean
+        if not q_clean:
+            raise ValueError("Пустой запрос трека для автопоиска")
+
+        fmt_use = fmt if fmt in VALID_FORMATS else "original"
+        norm_key = _norm_search_text(q_clean)
+        enqueue_needed = False
+        result_item: dict
+
+        with self._wishlist_lock:
+            existing = next(
+                (it for it in self._wishlist if _norm_search_text(it.get("query", "")) == norm_key),
+                None,
+            )
+            if existing is not None:
+                if existing.get("status") == "error":
+                    existing["status"] = "queued"
+                    existing["error"] = ""
+                    existing["fmt"] = fmt_use
+                    existing["updated_at"] = time.time()
+                    if station:
+                        existing["station"] = station.strip()
+                    if source_name:
+                        existing["source_name"] = source_name.strip()
+                    self._save_wishlist_unlocked()
+                    enqueue_needed = True
+                    result_item = dict(existing)
+                else:
+                    return dict(existing), False
+            else:
+                now = time.time()
+                result_item = {
+                    "id": uuid.uuid4().hex[:8],
+                    "query": q_clean,
+                    "artist": a_clean,
+                    "title": t_clean,
+                    "station": station.strip(),
+                    "source_name": source_name.strip(),
+                    "fmt": fmt_use,
+                    "status": "queued",
+                    "created_at": now,
+                    "updated_at": now,
+                    "resolved_via": "",
+                    "file_path": "",
+                    "error": "",
+                }
+                self._wishlist.insert(0, result_item)
+                if len(self._wishlist) > 300:
+                    self._wishlist = self._wishlist[:300]
+                self._save_wishlist_unlocked()
+                enqueue_needed = True
+                result_item = dict(result_item)
+
+        if enqueue_needed and auto_enqueue:
+            self.enqueue(
+                url=f"search:{result_item['query']}",
+                fmt=result_item["fmt"],
+                source="search",
+                wishlist_id=result_item["id"],
+            )
+        return result_item, True
+
+    def retry_wishlist_errors(self) -> int:
+        to_enqueue: List[dict] = []
+        with self._wishlist_lock:
+            for item in self._wishlist:
+                if item.get("status") == "error":
+                    item["status"] = "queued"
+                    item["error"] = ""
+                    item["updated_at"] = time.time()
+                    to_enqueue.append(dict(item))
+            if to_enqueue:
+                self._save_wishlist_unlocked()
+        for item in reversed(to_enqueue):
+            self.enqueue(
+                url=f"search:{item['query']}",
+                fmt=item.get("fmt") or "original",
+                source="search",
+                wishlist_id=item["id"],
+            )
+        return len(to_enqueue)
+
+    def remove_wishlist_item(self, item_id: str) -> bool:
+        target = (item_id or "").strip()
+        if not target:
+            return False
+        with self._wishlist_lock:
+            before = len(self._wishlist)
+            self._wishlist = [it for it in self._wishlist if it.get("id") != target]
+            if len(self._wishlist) == before:
+                return False
+            self._save_wishlist_unlocked()
+            return True
+
+    def clear_done_wishlist(self) -> int:
+        with self._wishlist_lock:
+            before = len(self._wishlist)
+            self._wishlist = [it for it in self._wishlist if it.get("status") != "downloaded"]
+            removed = before - len(self._wishlist)
+            if removed > 0:
+                self._save_wishlist_unlocked()
+            return removed
+
+    def enqueue(
+        self,
+        url: str,
+        fmt: str = "original",
+        source: Optional[str] = None,
+        wishlist_id: str = "",
+    ) -> Job:
         fmt = fmt if fmt in VALID_FORMATS else "original"
-        src = source if source in {"youtube", "spotify", "yandex"} else detect_source(url)
-        job = Job(id=uuid.uuid4().hex[:8], url=url.strip(), source=src, fmt=fmt)
+        src = source if source in VALID_SOURCES else detect_source(url)
+        job = Job(
+            id=uuid.uuid4().hex[:8],
+            url=url.strip(),
+            source=src,
+            fmt=fmt,
+            wishlist_id=wishlist_id,
+        )
         with self._lock:
             self._jobs.insert(0, job)
             if len(self._jobs) > 30:
@@ -232,17 +448,31 @@ class DownloadManager:
             job = self._q.get()
             try:
                 job.status = "running"
+                if job.wishlist_id:
+                    self._update_wishlist_item(job.wishlist_id, status="downloading", error="")
                 job.log(f"[{job.source.upper()}] Старт: {job.url} (формат: {job.fmt})")
+                resolved_via = ""
+                file_path = ""
                 if job.source == "youtube":
                     self._run_youtube(job)
                 elif job.source == "spotify":
                     self._run_spotify(job)
                 elif job.source == "yandex":
                     self._run_yandex(job)
+                elif job.source == "search":
+                    resolved_via, file_path = self._run_search(job)
                 job.set_progress(percent=100.0)
                 with job._log_lock:
                     job.active_tracks.clear()
                 job.status = "done"
+                if job.wishlist_id:
+                    self._update_wishlist_item(
+                        job.wishlist_id,
+                        status="downloaded",
+                        resolved_via=resolved_via,
+                        file_path=file_path,
+                        error="",
+                    )
                 job.log("Готово. Запускаю обновление библиотеки Kodi...")
                 trigger_kodi_scan()
             except Exception as exc:
@@ -250,6 +480,8 @@ class DownloadManager:
                     job.active_tracks.clear()
                 job.status = "error"
                 job.error = str(exc)
+                if job.wishlist_id:
+                    self._update_wishlist_item(job.wishlist_id, status="error", error=str(exc))
                 job.log(f"ОШИБКА: {exc}")
             finally:
                 job.finished_at = time.time()
@@ -321,10 +553,57 @@ class DownloadManager:
             cmd.extend(["--cookies", str(COOKIES_FILE)])
         return cmd
 
+    def _make_ydl_opts(
+        self,
+        out_template: str,
+        fmt: str,
+        *,
+        use_web_safari: bool = False,
+        bt_throttled: bool = False,
+        search_mode: bool = False,
+    ) -> dict:
+        pps = [
+            {
+                "key": "FFmpegExtractAudio",
+                "preferredcodec": "best" if fmt == "original" else fmt,
+                "preferredquality": "0",
+            },
+            {"key": "FFmpegThumbnailsConvertor", "format": "png", "when": "before_dl"},
+            {"key": "FFmpegMetadata", "add_metadata": True},
+            {"key": "EmbedThumbnail", "already_have_thumbnail": False},
+        ]
+        opts = {
+            "quiet": True,
+            "no_warnings": True,
+            "logger": _QuietYdlLogger(),
+            "noplaylist": True,
+            "format": "bestaudio/best",
+            "outtmpl": out_template,
+            "overwrites": False,
+            "writethumbnail": True,
+            "socket_timeout": 8,
+            "retries": 2,
+            "fragment_retries": 3,
+            "source_address": "0.0.0.0",
+            "concurrent_fragment_downloads": 1 if bt_throttled else 3,
+            "postprocessors": pps,
+        }
+        if search_mode:
+            opts["default_search"] = "ytsearch1"
+        if bt_throttled:
+            opts["ratelimit"] = 512000
+        if use_web_safari:
+            opts["extractor_args"] = {"youtube": {"player_client": ["web_safari"]}}
+        else:
+            opts["js_runtimes"] = {"node": {}}
+        if COOKIES_FILE.exists() and COOKIES_FILE.stat().st_size > 0:
+            opts["cookiefile"] = str(COOKIES_FILE)
+        return opts
+
     def _run_youtube(self, job: Job) -> None:
         import yt_dlp
 
-        out_dir = MUSIC_ROOT / "YouTube"
+        out_dir = self._music_root / "YouTube"
         out_dir.mkdir(parents=True, exist_ok=True)
 
         # Fast low-RAM path for playlists: expand via --flat-playlist and run 3 in-process YoutubeDL workers with quickjs
@@ -402,11 +681,6 @@ class DownloadManager:
                 downloaded_count = 0
                 error_count = 0
 
-                class QuietLogger:
-                    def debug(self, msg): pass
-                    def warning(self, msg): pass
-                    def error(self, msg): pass
-
                 def try_yandex_fallback(title_str: str) -> Optional[Path]:
                     tok = load_config().get("yandex_token", "").strip()
                     if not tok:
@@ -423,59 +697,15 @@ class DownloadManager:
                             if getattr(cand, "available", False):
                                 infos = cand.get_download_info(get_direct_links=True)
                                 if infos:
-                                    best = sorted(
-                                        infos,
-                                        key=lambda x: (1 if x.codec == "flac" else 0, x.bitrate_in_kbps or 0),
-                                        reverse=True,
-                                    )[0]
-                                    ext = (best.codec or "mp3").lower()
                                     artists = ", ".join(a.name for a in (cand.artists or []) if a.name) or "Unknown Artist"
                                     t_name = cand.title or title_str
-                                    dest = target_dir / f"{sanitize_filename(title_str)}.{ext}"
-                                    best.download(str(dest))
-                                    cover = cand.download_cover_bytes(size="600x600") if cand.cover_uri else None
-                                    self._tag_file(dest, cand, artists, t_name, cover)
+                                    dest, _ext, _br = self._save_yandex_track(
+                                        cand, infos, artists, t_name, sanitize_filename(title_str), target_dir, "original"
+                                    )
                                     return dest
                     except Exception:
                         return None
                     return None
-
-                def make_ydl_opts(use_web_safari: bool = False, bt_throttled: bool = False) -> dict:
-                    pps = [
-                        {
-                            "key": "FFmpegExtractAudio",
-                            "preferredcodec": "best" if job.fmt == "original" else job.fmt,
-                            "preferredquality": "0",
-                        },
-                        {"key": "FFmpegThumbnailsConvertor", "format": "png", "when": "before_dl"},
-                        {"key": "FFmpegMetadata", "add_metadata": True},
-                        {"key": "EmbedThumbnail", "already_have_thumbnail": False},
-                    ]
-                    opts = {
-                        "quiet": True,
-                        "no_warnings": True,
-                        "logger": QuietLogger(),
-                        "noplaylist": True,
-                        "format": "bestaudio/best",
-                        "outtmpl": str(target_dir / "%(title)s.%(ext)s"),
-                        "overwrites": False,
-                        "writethumbnail": True,
-                        "socket_timeout": 8,
-                        "retries": 2,
-                        "fragment_retries": 3,
-                        "source_address": "0.0.0.0",
-                        "concurrent_fragment_downloads": 1 if bt_throttled else 3,
-                        "postprocessors": pps,
-                    }
-                    if bt_throttled:
-                        opts["ratelimit"] = 512000
-                    if use_web_safari:
-                        opts["extractor_args"] = {"youtube": {"player_client": ["web_safari"]}}
-                    else:
-                        opts["js_runtimes"] = {"node": {}}
-                    if COOKIES_FILE.exists() and COOKIES_FILE.stat().st_size > 0:
-                        opts["cookiefile"] = str(COOKIES_FILE)
-                    return opts
 
                 def download_yt_one(item):
                     nonlocal done_count, downloaded_count, error_count
@@ -486,9 +716,16 @@ class DownloadManager:
                     try:
                         with BT_GATE_YT.acquire() as bt_state:
                             job.add_active(title)
+                            out_tpl = str(target_dir / "%(title)s.%(ext)s")
                             for use_safari in (False, True):
                                 try:
-                                    with yt_dlp.YoutubeDL(make_ydl_opts(use_web_safari=use_safari, bt_throttled=bt_state.throttled)) as ydl:
+                                    opts = self._make_ydl_opts(
+                                        out_tpl,
+                                        job.fmt,
+                                        use_web_safari=use_safari,
+                                        bt_throttled=bt_state.throttled,
+                                    )
+                                    with yt_dlp.YoutubeDL(opts) as ydl:
                                         rc = ydl.download([eurl])
                                     if rc == 0:
                                         ok = True
@@ -549,7 +786,7 @@ class DownloadManager:
             job.log("Предупреждение: часть элементов плейлиста была пропущена из-за ошибок доступа/сети.")
 
     def _run_spotify(self, job: Job) -> None:
-        out_dir = MUSIC_ROOT / "Spotify"
+        out_dir = self._music_root / "Spotify"
         out_dir.mkdir(parents=True, exist_ok=True)
         fmt = "mp3" if job.fmt == "original" else job.fmt
         th = query_throttle_state(normal_workers=4)
@@ -575,6 +812,187 @@ class DownloadManager:
         if rc != 0:
             raise RuntimeError(f"spotdl завершился с кодом {rc}")
 
+    def _save_yandex_track(
+        self,
+        use_track,
+        infos,
+        artists: str,
+        title: str,
+        base_name: str,
+        target_dir: Path,
+        fmt: str,
+    ) -> Tuple[Path, str, int]:
+        best = sorted(
+            infos,
+            key=lambda x: (1 if x.codec == "flac" else 0, x.bitrate_in_kbps or 0),
+            reverse=True,
+        )[0]
+        src_ext = (best.codec or "mp3").lower()
+        target_ext = src_ext if fmt == "original" else fmt
+        if target_ext == "aac":
+            target_ext = "m4a"
+        final_path = target_dir / f"{base_name}.{target_ext}"
+
+        raw_path = target_dir / f".tmp_{uuid.uuid4().hex[:6]}_{base_name}.{src_ext}"
+        try:
+            best.download(str(raw_path))
+
+            cover_bytes = None
+            try:
+                if getattr(use_track, "cover_uri", None):
+                    cover_bytes = use_track.download_cover_bytes(size="600x600")
+            except Exception:
+                cover_bytes = None
+
+            if src_ext == target_ext:
+                raw_path.replace(final_path)
+            elif src_ext == "aac" and target_ext == "m4a":
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_path), "-c:a", "copy", str(final_path)],
+                    check=True,
+                )
+            else:
+                conv_cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_path)]
+                if target_ext == "mp3":
+                    conv_cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
+                elif target_ext == "m4a":
+                    conv_cmd.extend(["-c:a", "aac", "-b:a", "256k"])
+                elif target_ext == "opus":
+                    conv_cmd.extend(["-c:a", "libopus", "-b:a", "192k"])
+                elif target_ext == "flac":
+                    conv_cmd.extend(["-c:a", "flac"])
+                conv_cmd.append(str(final_path))
+                subprocess.run(conv_cmd, check=True)
+        finally:
+            if raw_path.exists():
+                raw_path.unlink(missing_ok=True)
+
+        self._tag_file(final_path, use_track, artists, title, cover_bytes)
+        return final_path, src_ext, int(best.bitrate_in_kbps or 0)
+
+    def _find_existing_track(self, query: str) -> Optional[Path]:
+        if not self._music_root.exists():
+            return None
+        q_norm = _norm_search_text(query)
+        if not q_norm:
+            return None
+        q_tokens = [tok for tok in q_norm.split() if len(tok) >= 2]
+        for root_dir, _dirs, files in os.walk(self._music_root):
+            for fname in files:
+                if fname.startswith("."):
+                    continue
+                fpath = Path(root_dir) / fname
+                if fpath.suffix.lstrip(".").lower() not in AUDIO_EXTS:
+                    continue
+                stem_norm = _norm_search_text(fpath.stem)
+                if stem_norm == q_norm:
+                    return fpath
+                if len(q_tokens) >= 2:
+                    haystack = set(_norm_search_text(f"{fpath.parent.name} {fpath.stem}").split())
+                    if all(tok in haystack for tok in q_tokens):
+                        return fpath
+        return None
+
+    def _run_search(self, job: Job) -> Tuple[str, str]:
+        raw_q = job.url.strip()
+        query = raw_q[7:].strip() if raw_q.lower().startswith("search:") else raw_q
+        if not query:
+            raise RuntimeError("Пустой поисковый запрос")
+
+        job.add_active(query)
+        existing = self._find_existing_track(query)
+        if existing is not None:
+            job.set_progress(total=1, done=1, skipped=1, downloaded=0, errors=0, percent=100.0)
+            job.log(f"[SEARCH] Уже есть на диске: {existing}")
+            return "existing", str(existing)
+
+        target_dir = self._music_root / "AutoSearch"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for tmp_file in target_dir.glob(".tmp_*"):
+            tmp_file.unlink(missing_ok=True)
+
+        clean_q = re.sub(r"[\(\[\{].*?[\)\]\}]", " ", query)
+        clean_q = re.sub(r"\s+", " ", clean_q).strip() or query
+        job.set_progress(total=1, done=0, skipped=0, downloaded=0, errors=0, percent=10.0)
+
+        # 1) Try Yandex Music first (cleanest metadata & cover art)
+        tok = load_config().get("yandex_token", "").strip()
+        if tok:
+            try:
+                from yandex_music import Client
+
+                job.log(f"[SEARCH] Ищу в Яндекс Музыке: {clean_q}")
+                client = Client(tok).init()
+                res = client.search(clean_q, type_="track")
+                results = (res.tracks.results if res and res.tracks and res.tracks.results else []) or []
+                for cand in results[:5]:
+                    if not getattr(cand, "available", False):
+                        continue
+                    infos = cand.get_download_info(get_direct_links=True)
+                    if not infos:
+                        continue
+                    artists = ", ".join(a.name for a in (cand.artists or []) if a.name) or "Unknown Artist"
+                    t_name = cand.title or clean_q
+                    base_name = sanitize_filename(f"{artists} - {t_name}")
+                    with BT_GATE_YM.acquire():
+                        final_path, src_ext, bitrate = self._save_yandex_track(
+                            cand, infos, artists, t_name, base_name, target_dir, job.fmt
+                        )
+                    job.set_progress(total=1, done=1, downloaded=1, percent=100.0)
+                    job.log(f"[SEARCH] Скачано из Яндекс Музыки: {final_path.name} ({src_ext} {bitrate}kbps)")
+                    return "yandex", str(final_path)
+            except Exception as exc:
+                job.log(f"[SEARCH] Поиск в Яндекс Музыке не дал результата ({exc}), пробую YouTube...")
+
+        # 2) Fallback to YouTube ytsearch1
+        import yt_dlp
+
+        job.log(f"[SEARCH] Ищу на YouTube: {clean_q}")
+        base_out = sanitize_filename(clean_q)
+        out_tpl = str(target_dir / f"{base_out}.%(ext)s")
+        before_ts = time.time() - 2.0
+        last_err = ""
+        search_expr = f"ytsearch1:{clean_q} audio"
+        with BT_GATE_YT.acquire() as bt_state:
+            for use_safari in (False, True):
+                try:
+                    opts = self._make_ydl_opts(
+                        out_tpl,
+                        job.fmt,
+                        use_web_safari=use_safari,
+                        bt_throttled=bt_state.throttled,
+                        search_mode=True,
+                    )
+                    with yt_dlp.YoutubeDL(opts) as ydl:
+                        rc = ydl.download([search_expr])
+                    if rc == 0:
+                        candidates = sorted(
+                            (
+                                p for p in target_dir.iterdir()
+                                if p.is_file()
+                                and not p.name.startswith(".")
+                                and p.suffix.lstrip(".").lower() in AUDIO_EXTS
+                                and p.stat().st_mtime >= before_ts
+                            ),
+                            key=lambda p: p.stat().st_mtime,
+                            reverse=True,
+                        )
+                        found = candidates[0] if candidates else next(
+                            (target_dir / f"{base_out}.{ext}" for ext in AUDIO_EXTS if (target_dir / f"{base_out}.{ext}").exists()),
+                            None,
+                        )
+                        if found is not None:
+                            job.set_progress(total=1, done=1, downloaded=1, percent=100.0)
+                            job.log(f"[SEARCH] Скачано с YouTube: {found.name}")
+                            return "youtube", str(found)
+                        last_err = "файл после скачивания не найден"
+                    else:
+                        last_err = f"код {rc}"
+                except Exception as exc:
+                    last_err = str(exc)
+
+        raise RuntimeError(f"Трек не найден или не скачан ({query}): {last_err or 'нет совпадений'}")
+
     def _run_yandex(self, job: Job) -> None:
         from yandex_music import Client
 
@@ -589,7 +1007,7 @@ class DownloadManager:
         if not tracks:
             raise RuntimeError("Не удалось найти треки по этой ссылке Яндекс Музыки.")
 
-        target_dir = MUSIC_ROOT / "YandexMusic" / sanitize_filename(folder_name)
+        target_dir = self._music_root / "YandexMusic" / sanitize_filename(folder_name)
         target_dir.mkdir(parents=True, exist_ok=True)
         for tmp_file in target_dir.glob(".tmp_*"):
             tmp_file.unlink(missing_ok=True)
@@ -652,56 +1070,15 @@ class DownloadManager:
                             job.log(f"[{done_count}/{total}] Недоступен: {base_name}")
                         return
 
-                    best = sorted(
-                        infos,
-                        key=lambda x: (1 if x.codec == "flac" else 0, x.bitrate_in_kbps or 0),
-                        reverse=True,
-                    )[0]
-                    src_ext = (best.codec or "mp3").lower()
-                    target_ext = src_ext if job.fmt == "original" else job.fmt
-                    if target_ext == "aac":
-                        target_ext = "m4a"
-                    final_path = target_dir / f"{base_name}.{target_ext}"
-
-                    raw_path = target_dir / f".tmp_{uuid.uuid4().hex[:6]}_{base_name}.{src_ext}"
-                    best.download(str(raw_path))
-
-                    cover_bytes = None
-                    try:
-                        if use_track.cover_uri:
-                            cover_bytes = use_track.download_cover_bytes(size="600x600")
-                    except Exception:
-                        cover_bytes = None
-
-                    if src_ext == target_ext:
-                        raw_path.replace(final_path)
-                    elif src_ext == "aac" and target_ext == "m4a":
-                        subprocess.run(
-                            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_path), "-c:a", "copy", str(final_path)],
-                            check=True,
-                        )
-                        raw_path.unlink(missing_ok=True)
-                    else:
-                        conv_cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw_path)]
-                        if target_ext == "mp3":
-                            conv_cmd.extend(["-c:a", "libmp3lame", "-b:a", "320k"])
-                        elif target_ext == "m4a":
-                            conv_cmd.extend(["-c:a", "aac", "-b:a", "256k"])
-                        elif target_ext == "opus":
-                            conv_cmd.extend(["-c:a", "libopus", "-b:a", "192k"])
-                        elif target_ext == "flac":
-                            conv_cmd.extend(["-c:a", "flac"])
-                        conv_cmd.append(str(final_path))
-                        subprocess.run(conv_cmd, check=True)
-                        raw_path.unlink(missing_ok=True)
-
-                    self._tag_file(final_path, use_track, artists, title, cover_bytes)
+                    final_path, src_ext, bitrate = self._save_yandex_track(
+                        use_track, infos, artists, title, base_name, target_dir, job.fmt
+                    )
 
                     with counter_lock:
                         done_count += 1
                         downloaded_count += 1
                         job.set_progress(done=done_count, downloaded=downloaded_count)
-                        job.log(f"[{done_count}/{total}] Готово: {final_path.name} ({src_ext} {best.bitrate_in_kbps}kbps)")
+                        job.log(f"[{done_count}/{total}] Готово: {final_path.name} ({src_ext} {bitrate}kbps)")
             except Exception as exc:
                 with counter_lock:
                     done_count += 1

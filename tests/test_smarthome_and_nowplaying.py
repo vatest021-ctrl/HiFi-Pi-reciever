@@ -13,12 +13,15 @@ import unittest
 import urllib.request
 
 SCRIPTS_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "scripts"))
+GRABBER_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "music-grabber"))
 WEB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "web"))
 TESTS_DIR = os.path.dirname(__file__)
 sys.path.insert(0, SCRIPTS_DIR)
+sys.path.insert(0, GRABBER_DIR)
 sys.path.insert(0, TESTS_DIR)
 
 import audio_arbiter as aa  # noqa: E402
+import downloader as mg_dl  # noqa: E402
 import receiver_web as rw  # noqa: E402
 import smarthome_bridge as sh  # noqa: E402
 from test_receiver_control import FakeArbiter, _http_req, _make_sink_node, _make_stream_node  # noqa: E402
@@ -789,6 +792,151 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             kodi_srv.server_close()
             icy_srv.shutdown()
             icy_srv.server_close()
+
+    def test_music_grabber_wishlist_persistence_dedupe_and_search(self):
+        wl_path = os.path.join(self.tmpdir.name, "wishlist.json")
+        music_root = os.path.join(self.tmpdir.name, "Music")
+        os.makedirs(os.path.join(music_root, "YandexMusic"), exist_ok=True)
+        existing_song = os.path.join(music_root, "YandexMusic", "Пикник - Большая Игра.mp3")
+        with open(existing_song, "wb") as fh:
+            fh.write(b"ID3" + b"\x00" * 64)
+
+        self.assertEqual(mg_dl.detect_source("search:Кино - Кукушка"), "search")
+        mgr = mg_dl.DownloadManager(wishlist_path=wl_path, music_root=music_root, start_worker=False)
+
+        item, created = mgr.add_wishlist_item(
+            artist="Пикник",
+            title="Большая Игра",
+            station="Наше Радио",
+            source_name="Радио · Наше Радио",
+        )
+        self.assertTrue(created)
+        self.assertEqual(item["query"], "Пикник - Большая Игра")
+        self.assertEqual(item["status"], "queued")
+        jobs = mgr.list_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual(jobs[0]["source"], "search")
+        self.assertEqual(jobs[0]["wishlist_id"], item["id"])
+
+        # Deduplicates normalized query
+        same_item, created2 = mgr.add_wishlist_item(query="пикник — большая игра!")
+        self.assertFalse(created2)
+        self.assertEqual(same_item["id"], item["id"])
+
+        # Persistence across restarts
+        mgr_reloaded = mg_dl.DownloadManager(wishlist_path=wl_path, music_root=music_root, start_worker=False)
+        self.assertEqual(len(mgr_reloaded.list_wishlist()), 1)
+        self.assertEqual(mgr_reloaded.list_wishlist()[0]["id"], item["id"])
+
+        # Existing track detection prevents re-download
+        via, resolved_path = mgr._run_search(mgr._q.get_nowait())
+        self.assertEqual(via, "existing")
+        self.assertEqual(resolved_path, existing_song)
+
+        # Retry errors & delete operations
+        item_err, created_err = mgr.add_wishlist_item(query="Ария - Беспечный ангел", auto_enqueue=False)
+        self.assertTrue(created_err)
+        mgr._update_wishlist_item(item_err["id"], status="error", error="network timeout")
+        self.assertEqual(mgr.retry_wishlist_errors(), 1)
+        reloaded = {x["id"]: x for x in mgr.list_wishlist()}
+        self.assertEqual(reloaded[item_err["id"]]["status"], "queued")
+
+        mgr._update_wishlist_item(item["id"], status="downloaded", resolved_via="existing")
+        self.assertEqual(mgr.clear_done_wishlist(), 1)
+        self.assertTrue(mgr.remove_wishlist_item(item_err["id"]))
+        self.assertEqual(mgr.list_wishlist(), [])
+
+    def test_receiver_web_wishlist_proxy_and_ui_elements(self):
+        fake_wl = []
+
+        class GrabberHandler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def _send(self, code, obj):
+                raw = json.dumps(obj).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                if self.path == "/api/wishlist":
+                    self._send(200, {"ok": True, "items": list(fake_wl)})
+                    return
+                self._send(404, {"ok": False})
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+                if self.path == "/api/wishlist/add":
+                    it = {"id": f"w{len(fake_wl) + 1}", "query": body.get("query", ""), "status": "queued"}
+                    fake_wl.insert(0, it)
+                    self._send(200, {"ok": True, "item": it, "created": True, "items": list(fake_wl)})
+                    return
+                if self.path == "/api/wishlist/retry":
+                    self._send(200, {"ok": True, "retried": 1, "items": list(fake_wl)})
+                    return
+                if self.path == "/api/wishlist/delete":
+                    target_id = body.get("id")
+                    fake_wl[:] = [x for x in fake_wl if x["id"] != target_id]
+                    self._send(200, {"ok": True, "removed": 1, "items": list(fake_wl)})
+                    return
+                self._send(404, {"ok": False})
+
+        grab_srv = ThreadingHTTPServer(("127.0.0.1", 0), GrabberHandler)
+        threading.Thread(target=grab_srv.serve_forever, daemon=True).start()
+        grab_url = f"http://127.0.0.1:{grab_srv.server_address[1]}"
+
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            grabber_url=grab_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, add_res = _http_req(
+                f"{web_url}/api/wishlist/add",
+                "POST",
+                {"query": "Кино - Группа крови", "station": "Наше Радио"},
+            )
+            self.assertEqual(code, 200)
+            self.assertTrue(add_res["created"])
+            self.assertEqual(add_res["item"]["query"], "Кино - Группа крови")
+
+            code, list_res = _http_req(f"{web_url}/api/wishlist")
+            self.assertEqual(code, 200)
+            self.assertEqual(len(list_res["items"]), 1)
+
+            code, retry_res = _http_req(f"{web_url}/api/wishlist/retry", "POST", {})
+            self.assertEqual(code, 200)
+            self.assertEqual(retry_res["retried"], 1)
+
+            code, del_res = _http_req(f"{web_url}/api/wishlist/delete", "POST", {"id": "w1"})
+            self.assertEqual(code, 200)
+            self.assertEqual(del_res["items"], [])
+
+            code, html = _http_req(f"{web_url}/")
+            self.assertEqual(code, 200)
+            self.assertIn("boardWishlistBtn", html)
+            self.assertIn("webWishlistBtn", html)
+            self.assertIn("wishlistCard", html)
+            self.assertIn("/api/wishlist/add", html)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            grab_srv.shutdown()
+            grab_srv.server_close()
 
 
 if __name__ == "__main__":

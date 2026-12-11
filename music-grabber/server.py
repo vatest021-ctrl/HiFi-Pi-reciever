@@ -117,7 +117,7 @@ HTML_PAGE = r"""<!doctype html>
 
   <div class="card">
     <label for="url">Ссылка на трек, альбом или плейлист (или <code>ym:likes</code> для лайков Яндекса)</label>
-    <input id="url" type="url" placeholder="https://music.youtube.com/... | https://open.spotify.com/... | https://music.yandex.ru/...">
+    <input id="url" type="text" placeholder="Ссылка (YouTube/Spotify/Яндекс) или Название трека">
     <div class="row">
       <div>
         <label for="fmt">Формат</label>
@@ -136,6 +136,7 @@ HTML_PAGE = r"""<!doctype html>
           <option value="youtube">YouTube / YT Music</option>
           <option value="spotify">Spotify</option>
           <option value="yandex">Яндекс Музыка</option>
+          <option value="search">Поиск трека (Яндекс → YouTube)</option>
         </select>
       </div>
     </div>
@@ -155,6 +156,17 @@ HTML_PAGE = r"""<!doctype html>
     <div class="sub" id="pbarText"></div>
     <div style="font-size:12px;color:var(--mut);margin-top:10px;">Сейчас качается:</div>
     <ul class="active-list" id="activeTracks"></ul>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+      <span style="font-weight:600;">Автопоиск и скачивание (<span id="wlCount">0</span>)</span>
+      <div style="display:flex;gap:8px;">
+        <button class="sec" style="width:auto;padding:6px 10px;font-size:12px;" onclick="retryWishlist()">Повторить ошибки</button>
+        <button class="sec" style="width:auto;padding:6px 10px;font-size:12px;" onclick="clearDoneWishlist()">Очистить готовые</button>
+      </div>
+    </div>
+    <div id="wlList" class="sub">Пока пусто</div>
   </div>
 
   <div class="card">
@@ -256,9 +268,39 @@ async function refresh() {
           ${j.logs && j.logs.length ? `<pre>${esc([...j.logs].reverse().join("\n"))}</pre>` : ""}
         </div>`).join("");
     }
+
+    const wl = data.wishlist || [];
+    document.getElementById("wlCount").textContent = String(wl.length);
+    const wlBox = document.getElementById("wlList");
+    if (!wl.length) {
+      wlBox.innerHTML = "<span class=sub>Список автопоиска пуст</span>";
+    } else {
+      const wlMap = { queued: "В очереди", downloading: "Скачивается", downloaded: "Скачан", error: "Ошибка" };
+      const stCls = { queued: "queued", downloading: "running", downloaded: "done", error: "error" };
+      wlBox.innerHTML = wl.map(w => `
+        <div class="job" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="min-width:0;flex:1;">
+            <div><span class="st ${esc(stCls[w.status] || 'queued')}">${esc(wlMap[w.status] || w.status)}</span> · <b>${esc(w.query)}</b></div>
+            <div class="sub">${esc([w.station ? "Радио: " + w.station : "", w.resolved_via ? "через " + w.resolved_via : "", w.error || ""].filter(Boolean).join(" · "))}</div>
+          </div>
+          <button class="sec" style="width:auto;padding:4px 10px;font-size:12px;" onclick="delWishlist('${esc(w.id)}')">✕</button>
+        </div>`).join("");
+    }
   } catch (e) {
     document.getElementById("diskInfo").textContent = "Ошибка связи с сервером: " + e.message;
   }
+}
+async function retryWishlist() {
+  await api("/api/wishlist/retry", "POST", {});
+  refresh();
+}
+async function clearDoneWishlist() {
+  await api("/api/wishlist/delete", "POST", { clear_done: true });
+  refresh();
+}
+async function delWishlist(id) {
+  await api("/api/wishlist/delete", "POST", { id });
+  refresh();
 }
 async function enqueue() {
   const msg = document.getElementById("actionMsg");
@@ -418,6 +460,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json({
                 "ok": True,
                 "jobs": MANAGER.list_jobs(),
+                "wishlist": MANAGER.list_wishlist(),
                 "has_yandex_token": bool(cfg.get("yandex_token")),
                 "yandex_auth": YM_AUTH.get_state(),
                 "has_cookies": COOKIES_FILE.exists() and COOKIES_FILE.stat().st_size > 0,
@@ -426,6 +469,10 @@ class Handler(BaseHTTPRequestHandler):
                 "bt_max_workers": int(bt_th.max_workers),
                 **stats,
             })
+            return
+
+        if self.path == "/api/wishlist":
+            self._send_json({"ok": True, "items": MANAGER.list_wishlist()})
             return
 
         if self.path == "/api/files":
@@ -448,6 +495,37 @@ class Handler(BaseHTTPRequestHandler):
                 return
             job = MANAGER.enqueue(url=url, fmt=body.get("fmt", "original"), source=body.get("source"))
             self._send_json({"ok": True, "job": job.to_dict()})
+            return
+
+        if self.path == "/api/wishlist/add":
+            try:
+                item, created = MANAGER.add_wishlist_item(
+                    query=str(body.get("query", "")),
+                    artist=str(body.get("artist", "")),
+                    title=str(body.get("title", "")),
+                    station=str(body.get("station", "")),
+                    source_name=str(body.get("source_name", "")),
+                    fmt=str(body.get("fmt", "original")),
+                )
+            except ValueError as exc:
+                self._send_json({"ok": False, "error": str(exc)}, 400)
+                return
+            self._send_json({"ok": True, "item": item, "created": created, "items": MANAGER.list_wishlist()})
+            return
+
+        if self.path == "/api/wishlist/retry":
+            count = MANAGER.retry_wishlist_errors()
+            self._send_json({"ok": True, "retried": count, "items": MANAGER.list_wishlist()})
+            return
+
+        if self.path == "/api/wishlist/delete":
+            if body.get("clear_done"):
+                removed = MANAGER.clear_done_wishlist()
+                self._send_json({"ok": True, "removed": removed, "items": MANAGER.list_wishlist()})
+                return
+            item_id = str(body.get("id", "")).strip()
+            removed = MANAGER.remove_wishlist_item(item_id)
+            self._send_json({"ok": True, "removed": 1 if removed else 0, "items": MANAGER.list_wishlist()})
             return
 
         if self.path == "/api/settings":
