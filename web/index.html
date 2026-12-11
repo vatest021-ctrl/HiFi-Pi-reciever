@@ -83,6 +83,7 @@
     /* Mini player bar */
     .mini-player {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: 12px;
       padding: 12px 14px;
@@ -99,10 +100,39 @@
       border: 1px solid var(--border);
       flex-shrink: 0;
     }
-    .mini-info { flex: 1; min-width: 0; }
+    .mini-info { flex: 1; min-width: 140px; }
     .mini-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mini-meta { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mini-ctrl { display: flex; gap: 6px; flex-shrink: 0; }
+    .mini-ctrl { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+    .web-player {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 14px;
+      background: rgba(14, 165, 233, 0.08);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: var(--radius);
+    }
+    .web-player.hidden { display: none; }
+    .web-player-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .web-player-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      min-width: 180px;
+    }
+    #webAudio {
+      width: 100%;
+      height: 36px;
+      border-radius: 8px;
+    }
 
     .card {
       background: var(--card);
@@ -314,10 +344,27 @@
         <div id="miniMeta" class="mini-meta">Канал свободен</div>
       </div>
       <div class="mini-ctrl">
+        <button id="webLiveBtn" class="btn sm" type="button" title="Слушать то, что сейчас играет на плате">🎧 Эфир с платы</button>
         <button class="btn sm js-mini-ctrl" data-act="previous" title="Предыдущий">⏮</button>
         <button class="btn sm primary js-mini-ctrl" data-act="play_pause" title="Пауза / Плей">⏯</button>
         <button class="btn sm js-mini-ctrl" data-act="next" title="Следующий">⏭</button>
       </div>
+    </div>
+
+    <!-- Browser audio player bar -->
+    <div id="webPlayerBar" class="web-player hidden">
+      <div class="web-player-top">
+        <div class="web-player-info">
+          <span id="webPlayerBadge" class="badge live">В браузере</span>
+          <div id="webPlayerTitle" class="mini-title">Готово</div>
+        </div>
+        <div class="row-actions">
+          <button id="webPrevBtn" class="btn sm hidden" type="button" title="Предыдущий трек в браузере">⏮</button>
+          <button id="webNextBtn" class="btn sm hidden" type="button" title="Следующий трек в браузере">⏭</button>
+          <button id="webStopBtn" class="btn sm danger" type="button" title="Остановить воспроизведение в браузере">⏹ Стоп</button>
+        </div>
+      </div>
+      <audio id="webAudio" controls preload="none"></audio>
     </div>
 
     <!-- Navigation tabs -->
@@ -698,6 +745,14 @@
       reloadFilesBtn: document.getElementById("reloadFilesBtn"),
       filesBreadcrumb: document.getElementById("filesBreadcrumb"),
       filesList: document.getElementById("filesList"),
+      webLiveBtn: document.getElementById("webLiveBtn"),
+      webPlayerBar: document.getElementById("webPlayerBar"),
+      webPlayerBadge: document.getElementById("webPlayerBadge"),
+      webPlayerTitle: document.getElementById("webPlayerTitle"),
+      webPrevBtn: document.getElementById("webPrevBtn"),
+      webNextBtn: document.getElementById("webNextBtn"),
+      webStopBtn: document.getElementById("webStopBtn"),
+      webAudio: document.getElementById("webAudio"),
       toast: document.getElementById("toast"),
     };
 
@@ -717,6 +772,10 @@
     let allStations = [];
     let currentFilesPath = "";
     let filesParentPath = null;
+    let webMode = "idle"; // idle | live | radio | file
+    let webQueue = [];
+    let webQueueIndex = -1;
+    let lastBoardTitle = "Ничего не играет";
 
     function showToast(msg) {
       els.toast.textContent = msg;
@@ -724,6 +783,135 @@
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
     }
+
+    function updateWebPlayerUi() {
+      const active = webMode !== "idle";
+      els.webPlayerBar.classList.toggle("hidden", !active);
+      els.webLiveBtn.classList.toggle("primary", webMode === "live");
+      els.webLiveBtn.textContent = webMode === "live" ? "🎧 Эфир ВКЛ" : "🎧 Эфир с платы";
+      const hasQueue = webMode === "file" && webQueue.length > 1;
+      els.webPrevBtn.classList.toggle("hidden", !hasQueue);
+      els.webNextBtn.classList.toggle("hidden", !hasQueue);
+      els.webPrevBtn.disabled = !hasQueue || webQueueIndex <= 0;
+      els.webNextBtn.disabled = !hasQueue || webQueueIndex >= webQueue.length - 1;
+    }
+
+    function setMediaMeta(title, artist = "HiFi-Receiver") {
+      if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+      try {
+        navigator.mediaSession.metadata = new MediaMetadata({ title, artist });
+        navigator.mediaSession.setActionHandler("previoustrack", webQueueIndex > 0 ? () => playQueueTrack(webQueueIndex - 1) : null);
+        navigator.mediaSession.setActionHandler("nexttrack", webQueueIndex < webQueue.length - 1 ? () => playQueueTrack(webQueueIndex + 1) : null);
+      } catch (_e) {}
+    }
+
+    function stopWebPlayer(silent = false) {
+      webMode = "idle";
+      webQueue = [];
+      webQueueIndex = -1;
+      try {
+        els.webAudio.pause();
+        els.webAudio.removeAttribute("src");
+        els.webAudio.load();
+      } catch (_e) {}
+      updateWebPlayerUi();
+      if (!silent) showToast("Воспроизведение в браузере остановлено");
+    }
+
+    function playWebStream(url, mode, badgeText, titleText) {
+      try {
+        els.webAudio.pause();
+      } catch (_e) {}
+      webMode = mode;
+      els.webPlayerBadge.textContent = badgeText;
+      els.webPlayerTitle.textContent = titleText;
+      els.webAudio.src = url;
+      updateWebPlayerUi();
+      setMediaMeta(titleText);
+      const p = els.webAudio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err) => {
+          if (err && err.name === "NotAllowedError") {
+            showToast("Нажмите ▶ на плеере ниже для запуска звука");
+          }
+        });
+      }
+    }
+
+    function playLiveBoardAudio() {
+      if (webMode === "live") {
+        stopWebPlayer();
+        return;
+      }
+      webQueue = [];
+      webQueueIndex = -1;
+      const title = lastBoardTitle && lastBoardTitle !== "Ничего не играет"
+        ? `Плата: ${lastBoardTitle}`
+        : "Прямой эфир с платы";
+      playWebStream(`/api/stream/live?t=${Date.now()}`, "live", "Эфир с платы", title);
+    }
+
+    function playRadioInBrowser(st) {
+      webQueue = [];
+      webQueueIndex = -1;
+      const url = `/api/radio/stream?url=${encodeURIComponent(st.url)}`;
+      playWebStream(url, "radio", "Радио в браузере", st.name);
+      showToast(`Слушаем в браузере: ${st.name}`);
+    }
+
+    function playQueueTrack(idx) {
+      if (idx < 0 || idx >= webQueue.length) return;
+      webQueueIndex = idx;
+      const tr = webQueue[idx];
+      const posLabel = webQueue.length > 1 ? ` (${idx + 1}/${webQueue.length})` : "";
+      const url = `/api/files/stream?path=${encodeURIComponent(tr.rel_path)}`;
+      playWebStream(url, "file", `Трек${posLabel}`, tr.name);
+    }
+
+    function playFileListInBrowser(tracks, startIndex = 0) {
+      if (!tracks || tracks.length === 0) {
+        showToast("Нет поддерживаемых аудиофайлов");
+        return;
+      }
+      webQueue = tracks;
+      playQueueTrack(Math.max(0, Math.min(startIndex, tracks.length - 1)));
+    }
+
+    async function playFolderInBrowser(relPath, folderName) {
+      try {
+        const res = await api(`/api/files/tracks?path=${encodeURIComponent(relPath)}`);
+        const tracks = res.tracks || [];
+        if (tracks.length === 0) {
+          showToast(`В папке «${folderName}» нет аудиофайлов`);
+          return;
+        }
+        playFileListInBrowser(tracks, 0);
+        showToast(`Папка в браузере: ${folderName} (${tracks.length} трек.)`);
+      } catch (err) {
+        showToast(`Ошибка: ${err.message}`);
+      }
+    }
+
+    els.webLiveBtn.addEventListener("click", playLiveBoardAudio);
+    els.webStopBtn.addEventListener("click", () => stopWebPlayer());
+    els.webPrevBtn.addEventListener("click", () => {
+      if (webQueueIndex > 0) playQueueTrack(webQueueIndex - 1);
+    });
+    els.webNextBtn.addEventListener("click", () => {
+      if (webQueueIndex < webQueue.length - 1) playQueueTrack(webQueueIndex + 1);
+    });
+    els.webAudio.addEventListener("ended", () => {
+      if (webMode === "file" && webQueueIndex + 1 < webQueue.length) {
+        playQueueTrack(webQueueIndex + 1);
+      } else if (webMode === "file") {
+        showToast("Плейлист в браузере завершён");
+      }
+    });
+    els.webAudio.addEventListener("error", () => {
+      if (webMode !== "idle" && els.webAudio.getAttribute("src")) {
+        showToast("Не удалось открыть аудиопоток в браузере");
+      }
+    });
 
     async function api(url, method = "GET", body = null) {
       const opts = { method, headers: {} };
@@ -783,9 +971,16 @@
       if (np.active) {
         els.miniTitle.textContent = np.title || np.source_label || "Воспроизведение";
         els.miniMeta.textContent = `${np.source_label || ""}${np.artist ? " · " + np.artist : ""}`;
+        lastBoardTitle = `${els.miniTitle.textContent}${np.artist ? " — " + np.artist : ""}`;
       } else {
         els.miniTitle.textContent = "Ничего не играет";
         els.miniMeta.textContent = "Канал свободен";
+        lastBoardTitle = "Ничего не играет";
+      }
+      if (webMode === "live") {
+        els.webPlayerTitle.textContent = lastBoardTitle === "Ничего не играет"
+          ? "Прямой эфир с платы (ожидание звука)"
+          : `Плата: ${lastBoardTitle}`;
       }
 
       if (st.leader) {
@@ -1015,20 +1210,32 @@
         main.appendChild(title);
         main.appendChild(meta);
 
+        const actions = document.createElement("div");
+        actions.className = "row-actions";
+
+        const webBtn = document.createElement("button");
+        webBtn.className = "btn sm";
+        webBtn.textContent = "🎧 Здесь";
+        webBtn.title = "Слушать эту станцию прямо в браузере";
+        webBtn.addEventListener("click", () => playRadioInBrowser(st));
+
         const btn = document.createElement("button");
         btn.className = "btn sm primary";
-        btn.textContent = "▶ Играть";
+        btn.textContent = "▶ На плату";
+        btn.title = "Запустить станцию на плате (Kodi)";
         btn.addEventListener("click", async () => {
           btn.disabled = true;
           try {
             await api("/api/radio/play", "POST", { url: st.url, name: st.name });
-            showToast(`Радио в Kodi: ${st.name}`);
+            showToast(`Радио на плате: ${st.name}`);
             refresh();
           } catch (err) { showToast(`Радио: ${err.message}`); }
           finally { btn.disabled = false; }
         });
+        actions.appendChild(webBtn);
+        actions.appendChild(btn);
         row.appendChild(main);
-        row.appendChild(btn);
+        row.appendChild(actions);
         els.radioList.appendChild(row);
       }
     }
@@ -1433,12 +1640,17 @@
           main.addEventListener("click", () => loadFiles(d.rel_path));
           const actions = document.createElement("div");
           actions.className = "row-actions";
+          const webDir = document.createElement("button");
+          webDir.className = "btn sm";
+          webDir.textContent = "🎧 Здесь";
+          webDir.title = "Слушать всю папку прямо в браузере";
+          webDir.addEventListener("click", () => playFolderInBrowser(d.rel_path, d.name));
           const playDir = document.createElement("button");
           playDir.className = "btn sm primary";
-          playDir.textContent = "▶ Папку";
+          playDir.textContent = "▶ На плату";
           playDir.addEventListener("click", async () => {
             await api("/api/files/play", "POST", { path: d.rel_path, mode: "replace" });
-            showToast(`Играет папка: ${d.name}`);
+            showToast(`На плате играет папка: ${d.name}`);
             refresh();
           });
           const qDir = document.createElement("button");
@@ -1446,14 +1658,18 @@
           qDir.textContent = "+ Очередь";
           qDir.addEventListener("click", async () => {
             await api("/api/files/play", "POST", { path: d.rel_path, mode: "queue" });
-            showToast(`В очередь: ${d.name}`);
+            showToast(`В очередь на плате: ${d.name}`);
           });
+          actions.appendChild(webDir);
           actions.appendChild(playDir);
           actions.appendChild(qDir);
           row.appendChild(main);
           row.appendChild(actions);
           els.filesList.appendChild(row);
         }
+        const streamableFiles = (r.files || []).filter(
+          (item) => item.streamable !== false && !["m3u", "m3u8"].includes((item.ext || "").toLowerCase())
+        );
         for (const f of r.files || []) {
           const row = document.createElement("div");
           row.className = "item";
@@ -1469,12 +1685,21 @@
           main.appendChild(meta);
           const actions = document.createElement("div");
           actions.className = "row-actions";
+          const streamIdx = streamableFiles.indexOf(f);
+          if (streamIdx !== -1) {
+            const webFile = document.createElement("button");
+            webFile.className = "btn sm";
+            webFile.textContent = "🎧";
+            webFile.title = "Слушать трек в браузере (с автопереходом по папке)";
+            webFile.addEventListener("click", () => playFileListInBrowser(streamableFiles, streamIdx));
+            actions.appendChild(webFile);
+          }
           const playFile = document.createElement("button");
           playFile.className = "btn sm primary";
-          playFile.textContent = "▶";
+          playFile.textContent = "▶ На плату";
           playFile.addEventListener("click", async () => {
             await api("/api/files/play", "POST", { path: f.rel_path, mode: "replace" });
-            showToast(`Играет: ${f.name}`);
+            showToast(`На плате: ${f.name}`);
             refresh();
           });
           const qFile = document.createElement("button");
@@ -1482,7 +1707,7 @@
           qFile.textContent = "+ Очередь";
           qFile.addEventListener("click", async () => {
             await api("/api/files/play", "POST", { path: f.rel_path, mode: "queue" });
-            showToast(`Добавлено в очередь: ${f.name}`);
+            showToast(`В очередь на плате: ${f.name}`);
           });
           actions.appendChild(playFile);
           actions.appendChild(qFile);

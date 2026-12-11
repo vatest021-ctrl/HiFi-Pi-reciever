@@ -3,6 +3,7 @@
 
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 import sys
@@ -431,6 +432,158 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             arb_srv.server_close()
             kodi_srv.shutdown()
             kodi_srv.server_close()
+
+    def test_browser_audio_streaming_files_radio_and_live(self):
+        # Range parser unit checks
+        self.assertIsNone(rw.parse_byte_range(None, 100))
+        self.assertEqual(rw.parse_byte_range("bytes=10-19", 100), (10, 19))
+        self.assertEqual(rw.parse_byte_range("bytes=80-", 100), (80, 99))
+        self.assertEqual(rw.parse_byte_range("bytes=-15", 100), (85, 99))
+        with self.assertRaises(ValueError):
+            rw.parse_byte_range("bytes=200-300", 100)
+
+        music_dir = os.path.join(self.tmpdir.name, "music_root")
+        os.makedirs(os.path.join(music_dir, "Rock", "Live"), exist_ok=True)
+        os.makedirs(os.path.join(music_dir, "aerials-cache"), exist_ok=True)
+        payload = b"ID3" + bytes(range(256)) * 2  # 515 bytes
+        track_a = os.path.join(music_dir, "Rock", "01_intro.mp3")
+        track_b = os.path.join(music_dir, "Rock", "Live", "02_encore.opus")
+        with open(track_a, "wb") as fh:
+            fh.write(payload)
+        with open(track_b, "wb") as fh:
+            fh.write(b"OggS" + b"\x01" * 100)
+        with open(os.path.join(music_dir, "aerials-cache", "clip.mp3"), "wb") as fh:
+            fh.write(b"ignore")
+
+        radio_dir = os.path.join(self.tmpdir.name, "radio")
+        os.makedirs(radio_dir, exist_ok=True)
+        allowed_radio = "https://stream.example.com/europa.aacp"
+        with open(os.path.join(radio_dir, "01. Europa.strm"), "w", encoding="utf-8") as fh:
+            fh.write(allowed_radio + "\n")
+
+        popen_calls = []
+
+        class FakeProc:
+            def __init__(self, cmd, data_bytes):
+                self.cmd = cmd
+                self.stdout = io.BytesIO(data_bytes)
+                self.stderr = io.BytesIO(b"upstream failure" if not data_bytes else b"")
+                self.terminated = False
+                self._rc = None if data_bytes else 1
+
+            def poll(self):
+                return self._rc
+
+            def terminate(self):
+                self.terminated = True
+                self._rc = 0
+
+            def wait(self, timeout=None):
+                return self._rc or 0
+
+            def kill(self):
+                self._rc = -9
+
+        def fake_popen(cmd, **kwargs):
+            popen_calls.append(cmd)
+            if "test_monitor.monitor" in cmd:
+                return FakeProc(cmd, b"MP3LIVE" * 20)
+            if allowed_radio in cmd:
+                return FakeProc(cmd, b"MP3RADIO" * 20)
+            return FakeProc(cmd, b"")
+
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            radio_dir=radio_dir,
+            music_dir=music_dir,
+            monitor_source="test_monitor.monitor",
+            popen_fn=fake_popen,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            # 1. Recursive track list
+            code, tracks_res = _http_req(f"{web_url}/api/files/tracks?path=Rock")
+            self.assertEqual(code, 200)
+            self.assertEqual(
+                [t["rel_path"] for t in tracks_res["tracks"]],
+                ["Rock/01_intro.mp3", "Rock/Live/02_encore.opus"],
+            )
+
+            # 2. Full file stream + HEAD + Byte Range 206 + invalid Range 416 + traversal block
+            with urllib.request.urlopen(f"{web_url}/api/files/stream?path=Rock/01_intro.mp3", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "audio/mpeg")
+                self.assertEqual(resp.headers.get("Accept-Ranges"), "bytes")
+                self.assertEqual(resp.read(), payload)
+
+            head_req = urllib.request.Request(f"{web_url}/api/files/stream?path=Rock/Live/02_encore.opus", method="HEAD")
+            with urllib.request.urlopen(head_req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "audio/opus")
+                self.assertEqual(int(resp.headers.get("Content-Length")), 104)
+
+            range_req = urllib.request.Request(
+                f"{web_url}/api/files/stream?path=Rock/01_intro.mp3",
+                headers={"Range": "bytes=3-18"},
+            )
+            with urllib.request.urlopen(range_req, timeout=3) as resp:
+                self.assertEqual(resp.status, 206)
+                self.assertEqual(resp.headers.get("Content-Range"), f"bytes 3-18/{len(payload)}")
+                self.assertEqual(resp.read(), payload[3:19])
+
+            bad_range_req = urllib.request.Request(
+                f"{web_url}/api/files/stream?path=Rock/01_intro.mp3",
+                headers={"Range": "bytes=9999-10000"},
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(bad_range_req, timeout=3)
+            self.assertEqual(ctx.exception.code, 416)
+
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"{web_url}/api/files/stream?path=../../etc/passwd", timeout=3)
+            self.assertEqual(ctx.exception.code, 400)
+
+            # 3. Radio stream proxy (configured station succeeds, unconfigured URL rejected)
+            q_url = urllib.parse.quote(allowed_radio, safe="")
+            with urllib.request.urlopen(f"{web_url}/api/radio/stream?url={q_url}", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "audio/mpeg")
+                self.assertEqual(resp.read(), b"MP3RADIO" * 20)
+            self.assertIn(allowed_radio, popen_calls[-1])
+
+            evil_url = urllib.parse.quote("http://169.254.169.254/latest/meta-data/", safe="")
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(f"{web_url}/api/radio/stream?url={evil_url}", timeout=3)
+            self.assertEqual(ctx.exception.code, 403)
+
+            # 4. Live monitor stream
+            with urllib.request.urlopen(f"{web_url}/api/stream/live", timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertEqual(resp.headers.get("Content-Type"), "audio/mpeg")
+                self.assertEqual(resp.read(), b"MP3LIVE" * 20)
+            self.assertIn("test_monitor.monitor", popen_calls[-1])
+
+            # 5. HTML exposes browser audio player controls
+            code, html = _http_req(f"{web_url}/")
+            self.assertEqual(code, 200)
+            self.assertIn("webLiveBtn", html)
+            self.assertIn("webAudio", html)
+            self.assertIn("/api/stream/live", html)
+            self.assertIn("/api/radio/stream", html)
+            self.assertIn("/api/files/stream", html)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
 
 
 if __name__ == "__main__":

@@ -42,9 +42,22 @@ EQ_PREFS_PATH = os.environ.get(
 RECEIVER_WEB_HOST = os.environ.get("RECEIVER_WEB_HOST", "0.0.0.0")
 RECEIVER_WEB_PORT = int(os.environ.get("RECEIVER_WEB_PORT", "8091"))
 DISPLAY_MODE_BIN = os.environ.get("DISPLAY_MODE_BIN", "/usr/local/bin/display-mode")
+MONITOR_SOURCE = os.environ.get("HIFI_MONITOR_SOURCE", "hifi_eq_sink.monitor")
 ALLOWED_DISPLAY_MODES = ("auto", "aerials", "kodi", "plasma", "headless")
 SAFE_ART_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
-AUDIO_FILE_EXTS = {".mp3", ".flac", ".m4a", ".aac", ".ogg", ".opus", ".wav", ".alac", ".wma", ".m3u", ".m3u8"}
+AUDIO_CONTENT_TYPES = {
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+    ".alac": "audio/mp4",
+    ".aac": "audio/aac",
+    ".ogg": "audio/ogg",
+    ".opus": "audio/opus",
+    ".wav": "audio/wav",
+    ".wma": "audio/x-ms-wma",
+}
+STREAMABLE_AUDIO_EXTS = set(AUDIO_CONTENT_TYPES.keys())
+AUDIO_FILE_EXTS = STREAMABLE_AUDIO_EXTS | {".m3u", ".m3u8"}
 IGNORED_MUSIC_ROOT_DIRS = {"aerials-cache", "tts-cache", "lost+found", "smarthome"}
 EQ_PRESETS = {
     "flat": {"label": "Нейтральный", "bass": 0.0, "mid": 0.0, "treble": 0.0},
@@ -452,7 +465,15 @@ def list_music_dir(music_dir=MUSIC_DIR, rel_path=""):
                     sz = round(os.path.getsize(full) / (1024 * 1024), 1)
                 except OSError:
                     sz = 0.0
-                files.append({"name": name, "rel_path": rel_item, "ext": ext.lstrip("."), "size_mb": sz})
+                files.append(
+                    {
+                        "name": name,
+                        "rel_path": rel_item,
+                        "ext": ext.lstrip("."),
+                        "size_mb": sz,
+                        "streamable": ext in STREAMABLE_AUDIO_EXTS,
+                    }
+                )
     return {
         "available": True,
         "root": real_root,
@@ -461,6 +482,151 @@ def list_music_dir(music_dir=MUSIC_DIR, rel_path=""):
         "dirs": dirs,
         "files": files,
     }
+
+
+def collect_music_tracks(music_dir=MUSIC_DIR, rel_path="", limit=500):
+    """Collect playable audio files inside a file or directory (recursively)."""
+    if not music_dir or not os.path.isdir(music_dir):
+        return []
+    real_root, target, norm_rel = _safe_subpath(music_dir, rel_path)
+    if not os.path.exists(target):
+        raise ValueError("Path not found")
+    tracks = []
+
+    def _add_file(full_path, name):
+        ext = os.path.splitext(name)[1].lower()
+        if ext not in STREAMABLE_AUDIO_EXTS:
+            return
+        rel_item = os.path.relpath(full_path, real_root)
+        folder = os.path.dirname(rel_item)
+        try:
+            sz = round(os.path.getsize(full_path) / (1024 * 1024), 1)
+        except OSError:
+            sz = 0.0
+        tracks.append(
+            {
+                "name": name,
+                "rel_path": rel_item,
+                "folder": "" if folder in (".", "") else folder,
+                "ext": ext.lstrip("."),
+                "size_mb": sz,
+            }
+        )
+
+    if os.path.isfile(target):
+        _add_file(target, os.path.basename(target))
+        return tracks
+
+    for cur_root, dirnames, filenames in os.walk(target):
+        rel_cur = "" if cur_root == real_root else os.path.relpath(cur_root, real_root)
+        dirnames[:] = sorted(
+            [
+                d
+                for d in dirnames
+                if not d.startswith(".") and (rel_cur or d not in IGNORED_MUSIC_ROOT_DIRS)
+            ],
+            key=lambda s: s.lower(),
+        )
+        for fname in sorted(filenames, key=lambda s: s.lower()):
+            if fname.startswith("."):
+                continue
+            _add_file(os.path.join(cur_root, fname), fname)
+            if len(tracks) >= limit:
+                return tracks
+    return tracks
+
+
+def parse_byte_range(range_header, total_size):
+    """Parse an HTTP Range header into inclusive (start, end) or None."""
+    if not range_header:
+        return None
+    raw = str(range_header).strip()
+    if not raw.lower().startswith("bytes="):
+        raise ValueError("Unsupported Range unit")
+    spec = raw[6:].strip()
+    if not spec or "," in spec or "-" not in spec:
+        raise ValueError("Unsupported Range specification")
+    if total_size <= 0:
+        raise ValueError("Empty resource")
+    start_s, end_s = spec.split("-", 1)
+    start_s, end_s = start_s.strip(), end_s.strip()
+    if not start_s:
+        if not end_s:
+            raise ValueError("Invalid suffix Range")
+        suffix = int(end_s)
+        if suffix <= 0:
+            raise ValueError("Invalid suffix length")
+        start = max(0, total_size - suffix)
+        end = total_size - 1
+    else:
+        start = int(start_s)
+        end = total_size - 1 if not end_s else min(int(end_s), total_size - 1)
+    if start < 0 or start >= total_size or end < start:
+        raise ValueError("Range out of bounds")
+    return start, end
+
+
+def build_live_stream_cmd(monitor_source=MONITOR_SOURCE):
+    """Build ffmpeg command that captures PipeWire monitor as live MP3 stream."""
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-fflags",
+        "+nobuffer",
+        "-flags",
+        "low_delay",
+        "-f",
+        "pulse",
+        "-i",
+        monitor_source,
+        "-ac",
+        "2",
+        "-ar",
+        "44100",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "192k",
+        "-flush_packets",
+        "1",
+        "-f",
+        "mp3",
+        "pipe:1",
+    ]
+
+
+def build_radio_stream_cmd(url):
+    """Build ffmpeg command that relays/transcodes internet radio URL to MP3."""
+    return [
+        "ffmpeg",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-reconnect",
+        "1",
+        "-reconnect_streamed",
+        "1",
+        "-reconnect_delay_max",
+        "2",
+        "-i",
+        url,
+        "-vn",
+        "-ac",
+        "2",
+        "-ar",
+        "44100",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "192k",
+        "-flush_packets",
+        "1",
+        "-f",
+        "mp3",
+        "pipe:1",
+    ]
 
 
 def render_pipewire_eq_conf(bass=0.0, mid=0.0, treble=0.0):
@@ -629,6 +795,8 @@ def make_web_handler(
     music_dir=MUSIC_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
+    monitor_source=MONITOR_SOURCE,
+    popen_fn=subprocess.Popen,
 ):
     resolved_dir = web_dir or resolve_web_dir()
 
@@ -636,14 +804,15 @@ def make_web_handler(
         def log_message(self, format, *args):
             pass
 
-        def _send_json(self, code, payload):
+        def _send_json(self, code, payload, head_only=False):
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
-            self.wfile.write(raw)
+            if not head_only:
+                self.wfile.write(raw)
 
         def _read_json(self):
             length = int(self.headers.get("Content-Length", "0") or 0)
@@ -665,6 +834,166 @@ def make_web_handler(
                 self.wfile.write(raw)
             except FileNotFoundError:
                 self._send_json(404, {"error": f"UI not found at {html_path}"})
+
+        def _terminate_proc(self, proc):
+            if proc is None:
+                return
+            try:
+                if proc.poll() is None:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=1.5)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait(timeout=1.0)
+            except Exception:
+                pass
+            for pipe in (getattr(proc, "stdout", None), getattr(proc, "stderr", None)):
+                if pipe is not None:
+                    try:
+                        pipe.close()
+                    except Exception:
+                        pass
+
+        def _stream_subprocess_audio(self, cmd, head_only=False, content_type="audio/mpeg"):
+            if popen_fn is subprocess.Popen and not shutil.which(cmd[0]):
+                self._send_json(503, {"ok": False, "error": f"{cmd[0]} not installed"}, head_only=head_only)
+                return
+            if head_only:
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store, no-cache")
+                self.send_header("Accept-Ranges", "none")
+                self.send_header("Connection", "close")
+                self.end_headers()
+                return
+
+            env = os.environ.copy()
+            if hasattr(os, "getuid"):
+                env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+
+            proc = None
+            try:
+                proc = popen_fn(
+                    cmd,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    bufsize=0,
+                    env=env,
+                )
+                read_fn = getattr(proc.stdout, "read1", proc.stdout.read)
+                first_chunk = read_fn(4096)
+                if not first_chunk:
+                    err_msg = ""
+                    if proc.stderr is not None:
+                        try:
+                            err_msg = proc.stderr.read(400).decode("utf-8", errors="replace").strip()
+                        except Exception:
+                            err_msg = ""
+                    self._send_json(
+                        502,
+                        {"ok": False, "error": err_msg or "Audio stream unavailable"},
+                    )
+                    return
+
+                self.send_response(200)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", "no-store, no-cache")
+                self.send_header("Accept-Ranges", "none")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                self.wfile.write(first_chunk)
+                self.wfile.flush()
+                while True:
+                    chunk = read_fn(16384)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+            except Exception as exc:
+                log.warning("Stream subprocess error: %s", exc)
+            finally:
+                self._terminate_proc(proc)
+
+        def _serve_audio_file(self, query_str, head_only=False):
+            params = urllib.parse.parse_qs(query_str)
+            rel = (params.get("path") or [""])[0]
+            try:
+                _root, full_path, _norm = _safe_subpath(music_dir, rel)
+            except ValueError as exc:
+                self._send_json(400, {"ok": False, "error": str(exc)}, head_only=head_only)
+                return
+            if not os.path.isfile(full_path):
+                self._send_json(404, {"ok": False, "error": "Audio file not found"}, head_only=head_only)
+                return
+            ext = os.path.splitext(full_path)[1].lower()
+            if ext not in STREAMABLE_AUDIO_EXTS:
+                self._send_json(400, {"ok": False, "error": "Unsupported audio format"}, head_only=head_only)
+                return
+
+            total_size = os.path.getsize(full_path)
+            ctype = AUDIO_CONTENT_TYPES[ext]
+            range_hdr = self.headers.get("Range")
+            try:
+                byte_range = parse_byte_range(range_hdr, total_size)
+            except ValueError as exc:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{total_size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+
+            if byte_range is not None:
+                start, end = byte_range
+                length = end - start + 1
+                self.send_response(206)
+                self.send_header("Content-Range", f"bytes {start}-{end}/{total_size}")
+            else:
+                start, length = 0, total_size
+                self.send_response(200)
+
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            if head_only or length <= 0:
+                return
+
+            try:
+                with open(full_path, "rb") as fh:
+                    fh.seek(start)
+                    remaining = length
+                    while remaining > 0:
+                        chunk = fh.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError, OSError):
+                pass
+
+        def _serve_radio_stream(self, query_str, head_only=False):
+            params = urllib.parse.parse_qs(query_str)
+            url = (params.get("url") or [""])[0].strip()
+            if not url:
+                self._send_json(400, {"ok": False, "error": "Missing url parameter"}, head_only=head_only)
+                return
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme not in ("http", "https"):
+                self._send_json(400, {"ok": False, "error": "Unsupported radio URL scheme"}, head_only=head_only)
+                return
+            allowed_urls = {s["url"] for s in parse_radio_stations(radio_dir)}
+            if url not in allowed_urls:
+                self._send_json(403, {"ok": False, "error": "Radio station not configured"}, head_only=head_only)
+                return
+            self._stream_subprocess_audio(build_radio_stream_cmd(url), head_only=head_only)
+
+        def _serve_live_stream(self, head_only=False):
+            self._stream_subprocess_audio(build_live_stream_cmd(monitor_source), head_only=head_only)
 
         def _serve_artwork(self, query_str):
             params = urllib.parse.parse_qs(query_str)
@@ -721,6 +1050,24 @@ def make_web_handler(
                 return sh
             return {"available": False, "amp_on": False}
 
+        def do_HEAD(self):
+            parts = self.path.split("?", 1)
+            path = parts[0]
+            query_str = parts[1] if len(parts) > 1 else ""
+            if path == "/api/files/stream":
+                self._serve_audio_file(query_str, head_only=True)
+                return
+            if path == "/api/radio/stream":
+                self._serve_radio_stream(query_str, head_only=True)
+                return
+            if path == "/api/stream/live":
+                self._serve_live_stream(head_only=True)
+                return
+            if path == "/health":
+                self._send_json(200, {"ok": True}, head_only=True)
+                return
+            self._send_json(404, {"error": "Not found"}, head_only=True)
+
         def do_GET(self):
             parts = self.path.split("?", 1)
             path = parts[0]
@@ -733,6 +1080,24 @@ def make_web_handler(
                 return
             if path == "/api/artwork":
                 self._serve_artwork(query_str)
+                return
+            if path == "/api/files/stream":
+                self._serve_audio_file(query_str, head_only=False)
+                return
+            if path == "/api/radio/stream":
+                self._serve_radio_stream(query_str, head_only=False)
+                return
+            if path == "/api/stream/live":
+                self._serve_live_stream(head_only=False)
+                return
+            if path == "/api/files/tracks":
+                params = urllib.parse.parse_qs(query_str)
+                rel = (params.get("path") or [""])[0]
+                try:
+                    tracks = collect_music_tracks(music_dir, rel)
+                    self._send_json(200, {"ok": True, "path": rel, "tracks": tracks})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
                 return
             if path == "/health":
                 self._send_json(200, {"ok": True})
@@ -968,6 +1333,8 @@ def create_server(
     music_dir=MUSIC_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
+    monitor_source=MONITOR_SOURCE,
+    popen_fn=subprocess.Popen,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -979,8 +1346,12 @@ def create_server(
         music_dir=music_dir,
         eq_prefs_path=eq_prefs_path,
         eq_conf_path=eq_conf_path,
+        monitor_source=monitor_source,
+        popen_fn=popen_fn,
     )
-    return ThreadingHTTPServer((host, port), handler)
+    srv = ThreadingHTTPServer((host, port), handler)
+    srv.daemon_threads = True
+    return srv
 
 
 def main():
