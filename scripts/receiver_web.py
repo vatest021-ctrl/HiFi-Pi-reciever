@@ -714,7 +714,7 @@ def fetch_record_now_playing(url, timeout=4.0):
     now = time.time()
     by_url = _RR_STATIONS_MAP["by_url"]
     if not by_url or (now - _RR_STATIONS_MAP["ts"] > 3600):
-        data = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/", timeout=timeout)
+        data = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/", timeout=max(float(timeout), 8.0))
         mapping = {}
         for st in (data.get("result") or {}).get("stations") or []:
             sid = st.get("id")
@@ -739,7 +739,7 @@ def fetch_record_now_playing(url, timeout=4.0):
 
     by_id = _RR_NOW_MAP["by_id"]
     if not by_id or (now - _RR_NOW_MAP["ts"] > 8.0):
-        ndata = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/now/", timeout=timeout)
+        ndata = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/now/", timeout=max(float(timeout), 6.0))
         parsed_map = {}
         for entry in ndata.get("result") or []:
             eid = entry.get("id")
