@@ -385,6 +385,7 @@
       <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
         <a href="/now-playing" class="btn primary">Экран «Сейчас играет» (4 темы)</a>
         <a id="grabberLink" href="#" target="_blank" class="btn">Загрузчик (:8090)</a>
+        <a id="navidromeLink" href="#" target="_blank" class="btn">Navidrome (:4533)</a>
         <span id="btThrottleBadge" class="badge warn" style="display:none;">BT: загрузки ограничены</span>
         <span id="connBadge" class="badge">Подключение...</span>
       </div>
@@ -753,6 +754,7 @@
 
     const els = {
       grabberLink: document.getElementById("grabberLink"),
+      navidromeLink: document.getElementById("navidromeLink"),
       connBadge: document.getElementById("connBadge"),
       btThrottleBadge: document.getElementById("btThrottleBadge"),
       playerDock: document.getElementById("playerDock"),
@@ -851,6 +853,7 @@
     };
 
     els.grabberLink.href = `${location.protocol}//${location.hostname}:8090`;
+    els.navidromeLink.href = `${location.protocol}//${location.hostname}:4533`;
 
     const SOURCE_NAMES = {
       bluetooth: "Bluetooth",

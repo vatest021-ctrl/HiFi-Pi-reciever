@@ -89,6 +89,7 @@ ALLOWED_USER_SERVICES = (
     "audio-arbiter",
     "receiver-web",
     "smarthome-bridge",
+    "navidrome",
     "shairport-sync",
     "go-librespot",
     "gmediarender",

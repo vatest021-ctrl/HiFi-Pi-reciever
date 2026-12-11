@@ -87,7 +87,7 @@ fi
 )
 systemctl disable --now shairport-sync 2>/dev/null || true
 
-echo "[4/7] Installing go-librespot (Spotify Connect)..."
+echo "[4/7] Installing go-librespot (Spotify Connect) and Navidrome..."
 ARCH="$(dpkg --print-architecture)"
 if [[ "${ARCH}" == "arm64" ]]; then
   curl -fSL -o /tmp/go-librespot.tar.gz \
@@ -95,6 +95,14 @@ if [[ "${ARCH}" == "arm64" ]]; then
   tar -xzf /tmp/go-librespot.tar.gz -C /usr/local/bin go-librespot
   chmod +x /usr/local/bin/go-librespot
   rm -f /tmp/go-librespot.tar.gz
+
+  if [[ ! -x /usr/local/bin/navidrome ]]; then
+    curl -fSL -o /tmp/navidrome.tar.gz \
+      https://github.com/navidrome/navidrome/releases/download/v0.65.0/navidrome_0.65.0_linux_arm64.tar.gz
+    tar -xzf /tmp/navidrome.tar.gz -C /usr/local/bin navidrome
+    chmod +x /usr/local/bin/navidrome
+    rm -f /tmp/navidrome.tar.gz
+  fi
 fi
 
 echo "[5/7] Deploying configs and Bluetooth exclusive auto-agent..."
@@ -115,9 +123,9 @@ install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
 mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
 if [[ -d /mnt/nvme ]]; then
-  mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Radio
+  mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Radio /mnt/nvme/.navidrome/cache
   cp -rn "${SCRIPT_DIR}/config/radio/." /mnt/nvme/Radio/ 2>/dev/null || true
-  chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Radio
+  chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Radio /mnt/nvme/.navidrome
 fi
 mkdir -p "${AUDIO_HOME}/.local/share/music-grabber"
 cp "${SCRIPT_DIR}/music-grabber/server.py" "${AUDIO_HOME}/.local/share/music-grabber/server.py"
@@ -186,8 +194,8 @@ sudo -u "${AUDIO_USER}" \
     systemctl --user daemon-reload
     systemctl --user restart pipewire pipewire-pulse wireplumber
     sleep 2
-    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service
-    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service
+    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service navidrome.service
+    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service navidrome.service
   '
 
 echo "Installation complete."

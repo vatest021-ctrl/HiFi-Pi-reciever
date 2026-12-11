@@ -930,6 +930,8 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertIn("webWishlistBtn", html)
             self.assertIn("wishlistCard", html)
             self.assertIn("/api/wishlist/add", html)
+            self.assertIn("navidromeLink", html)
+            self.assertIn("navidrome", rw.ALLOWED_USER_SERVICES)
         finally:
             web_srv.shutdown()
             web_srv.server_close()

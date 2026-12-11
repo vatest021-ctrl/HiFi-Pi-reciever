@@ -1,0 +1,20 @@
+[Unit]
+Description=Navidrome Music Server (:4533)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=150%
+Environment=ND_DEFAULTLANGUAGE=ru
+Environment=ND_TRANSCODINGCACHESIZE=500MB
+Environment=ND_ENABLEINSIGHTSCOLLECTOR=false
+ExecStart=/usr/local/bin/navidrome --musicfolder /mnt/nvme/Music --datafolder /mnt/nvme/.navidrome --cachefolder /mnt/nvme/.navidrome/cache --address 0.0.0.0 --port 4533 --imagecachesize 250MB --scaninterval 5m --nobanner
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
