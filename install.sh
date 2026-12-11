@@ -116,7 +116,7 @@ install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
 mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
 if [[ -d /mnt/nvme ]]; then
   mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Radio
-  cp -n "${SCRIPT_DIR}/config/radio/"*.strm /mnt/nvme/Radio/ 2>/dev/null || true
+  cp -rn "${SCRIPT_DIR}/config/radio/." /mnt/nvme/Radio/ 2>/dev/null || true
   chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Radio
 fi
 mkdir -p "${AUDIO_HOME}/.local/share/music-grabber"

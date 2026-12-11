@@ -256,10 +256,10 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
 
     def test_system_metrics_kodi_remote_and_radio_endpoints(self):
         radio_dir = os.path.join(self.tmpdir.name, "Radio")
-        os.makedirs(radio_dir, exist_ok=True)
+        os.makedirs(os.path.join(radio_dir, "01. Pop"), exist_ok=True)
         with open(os.path.join(radio_dir, "top40.m3u"), "w", encoding="utf-8") as fh:
-            fh.write("#EXTM3U\n#EXTINF:-1,Europa Plus\nhttps://stream.example.com/europa\n")
-        with open(os.path.join(radio_dir, "Record.strm"), "w", encoding="utf-8") as fh:
+            fh.write('#EXTM3U\n#EXTINF:-1 group-title="Global",Europa Plus\nhttps://stream.example.com/europa\n')
+        with open(os.path.join(radio_dir, "01. Pop", "Record.strm"), "w", encoding="utf-8") as fh:
             fh.write("https://stream.example.com/record\n")
 
         kodi_calls = []
@@ -307,9 +307,16 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
 
             code, rad_data = _http_req(f"{web_url}/api/radio")
             self.assertEqual(code, 200)
-            names = [s["name"] for s in rad_data["stations"]]
-            self.assertIn("Europa Plus", names)
-            self.assertIn("Record", names)
+            by_name = {s["name"]: s for s in rad_data["stations"]}
+            self.assertIn("Europa Plus", by_name)
+            self.assertIn("Record", by_name)
+            self.assertEqual(by_name["Europa Plus"]["category"], "Global")
+            self.assertEqual(by_name["Record"]["category"], "01. Pop")
+
+            repo_radio_dir = os.path.abspath(os.path.join(WEB_DIR, "..", "config", "radio"))
+            repo_stations = rw.parse_radio_stations(repo_radio_dir)
+            self.assertEqual(len(repo_stations), 127)
+            self.assertGreaterEqual(len({s["category"] for s in repo_stations}), 10)
 
             code, kodi_res = _http_req(f"{web_url}/api/kodi/rpc", "POST", {"action": "scan_audio"})
             self.assertEqual(code, 200)

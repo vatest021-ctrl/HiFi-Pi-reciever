@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -369,45 +370,73 @@ def get_service_logs(service_name, lines=60):
 
 
 def parse_radio_stations(radio_dir=RADIO_DIR):
-    """Scan .m3u/.m3u8/.strm playlists in radio_dir and return station entries."""
+    """Scan .m3u/.m3u8/.strm playlists recursively in radio_dir and return station entries."""
     stations = []
     if not radio_dir or not os.path.isdir(radio_dir):
         return stations
     seen = set()
-    for fname in sorted(os.listdir(radio_dir)):
-        fpath = os.path.join(radio_dir, fname)
-        if not os.path.isfile(fpath):
-            continue
-        ext = os.path.splitext(fname)[1].lower()
-        if ext in (".m3u", ".m3u8"):
-            try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
-                    pending_name = None
-                    for raw in fh:
-                        line = raw.strip()
-                        if not line:
-                            continue
-                        if line.startswith("#EXTINF:"):
-                            pending_name = line.split(",", 1)[1].strip() if "," in line else None
-                            continue
-                        if line.startswith("#"):
-                            continue
-                        title = pending_name or os.path.splitext(fname)[0]
+    real_root = os.path.realpath(radio_dir)
+    for cur_root, dirnames, filenames in os.walk(real_root):
+        dirnames[:] = sorted([d for d in dirnames if not d.startswith(".")], key=lambda s: s.lower())
+        rel_dir = os.path.relpath(cur_root, real_root)
+        folder_cat = "" if rel_dir in (".", "") else rel_dir.replace("\\", "/")
+        for fname in sorted(filenames, key=lambda s: s.lower()):
+            if fname.startswith("."):
+                continue
+            fpath = os.path.join(cur_root, fname)
+            if not os.path.isfile(fpath):
+                continue
+            rel_source = fname if not folder_cat else f"{folder_cat}/{fname}"
+            ext = os.path.splitext(fname)[1].lower()
+            if ext in (".m3u", ".m3u8"):
+                try:
+                    with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
                         pending_name = None
-                        if line not in seen:
-                            seen.add(line)
-                            stations.append({"name": title, "url": line, "source": fname})
-            except Exception:
-                pass
-        elif ext == ".strm":
-            try:
-                with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
-                    url = fh.read().strip().splitlines()[0].strip()
-                if url and url not in seen:
-                    seen.add(url)
-                    stations.append({"name": os.path.splitext(fname)[0], "url": url, "source": fname})
-            except Exception:
-                pass
+                        pending_group = None
+                        for raw in fh:
+                            line = raw.strip()
+                            if not line:
+                                continue
+                            if line.startswith("#EXTINF:"):
+                                pending_name = line.split(",", 1)[1].strip() if "," in line else None
+                                gm = re.search(r'group-title="([^"]+)"', line)
+                                pending_group = gm.group(1).strip() if gm else None
+                                continue
+                            if line.startswith("#"):
+                                continue
+                            title = pending_name or os.path.splitext(fname)[0]
+                            cat = pending_group or folder_cat or "Общее"
+                            pending_name = None
+                            pending_group = None
+                            if line not in seen:
+                                seen.add(line)
+                                stations.append(
+                                    {
+                                        "name": title,
+                                        "url": line,
+                                        "source": rel_source,
+                                        "category": cat,
+                                    }
+                                )
+                except Exception:
+                    pass
+            elif ext == ".strm":
+                try:
+                    with open(fpath, "r", encoding="utf-8", errors="replace") as fh:
+                        lines = [ln.strip() for ln in fh.read().splitlines() if ln.strip()]
+                    url = lines[0] if lines else ""
+                    if url and url not in seen:
+                        seen.add(url)
+                        stations.append(
+                            {
+                                "name": os.path.splitext(fname)[0],
+                                "url": url,
+                                "source": rel_source,
+                                "category": folder_cat or "Общее",
+                            }
+                        )
+                except Exception:
+                    pass
     return stations
 
 

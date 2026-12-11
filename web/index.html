@@ -526,10 +526,11 @@
 
       <div class="card">
         <div class="card-title">
-          <span>Интернет-радио (/mnt/nvme/Radio)</span>
+          <span>Интернет-радио (/mnt/nvme/Radio) <span id="radioCountBadge" class="badge">0</span></span>
           <button id="reloadRadioBtn" class="btn sm">Обновить список</button>
         </div>
-        <input id="radioFilter" class="input-text" type="text" placeholder="Поиск станции..." />
+        <div id="radioCategories" class="display-grid" style="justify-content:flex-start;"></div>
+        <input id="radioFilter" class="input-text" type="text" placeholder="Поиск станции или жанра..." />
         <div id="radioList" class="list"></div>
       </div>
 
@@ -692,6 +693,8 @@
       btList: document.getElementById("btList"),
       btConnCount: document.getElementById("btConnCount"),
       radioFilter: document.getElementById("radioFilter"),
+      radioCategories: document.getElementById("radioCategories"),
+      radioCountBadge: document.getElementById("radioCountBadge"),
       radioList: document.getElementById("radioList"),
       reloadRadioBtn: document.getElementById("reloadRadioBtn"),
       hdmiBadge: document.getElementById("hdmiBadge"),
@@ -770,6 +773,7 @@
     let draggingVolume = false;
     let toastTimer = null;
     let allStations = [];
+    let selectedRadioCat = "";
     let currentFilesPath = "";
     let filesParentPath = null;
     let webMode = "idle"; // idle | live | radio | file
@@ -1183,9 +1187,50 @@
     }
 
     // Radio & Kodi
+    function prettyRadioCat(cat) {
+      return (cat || "Общее").replace(/^\d+\.\s*/, "");
+    }
+
+    function renderRadioCategories() {
+      const counts = new Map();
+      for (const st of allStations) {
+        const c = st.category || "Общее";
+        counts.set(c, (counts.get(c) || 0) + 1);
+      }
+      const cats = Array.from(counts.keys()).sort((a, b) => a.localeCompare(b, "ru"));
+      if (selectedRadioCat && !counts.has(selectedRadioCat)) selectedRadioCat = "";
+      els.radioCategories.replaceChildren();
+      if (allStations.length === 0) return;
+
+      const makeChip = (catKey, label) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = selectedRadioCat === catKey ? "btn sm primary" : "btn sm";
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          selectedRadioCat = catKey;
+          renderRadioCategories();
+          renderRadioList();
+        });
+        els.radioCategories.appendChild(btn);
+      };
+      makeChip("", `Все (${allStations.length})`);
+      for (const c of cats) {
+        makeChip(c, `${prettyRadioCat(c)} (${counts.get(c)})`);
+      }
+    }
+
     function renderRadioList() {
       const q = els.radioFilter.value.trim().toLowerCase();
-      const filtered = allStations.filter((s) => !q || (s.name || "").toLowerCase().includes(q));
+      const filtered = allStations.filter((s) => {
+        if (selectedRadioCat && (s.category || "Общее") !== selectedRadioCat) return false;
+        if (!q) return true;
+        return (
+          (s.name || "").toLowerCase().includes(q) ||
+          prettyRadioCat(s.category).toLowerCase().includes(q)
+        );
+      });
+      els.radioCountBadge.textContent = String(filtered.length);
       els.radioList.replaceChildren();
       if (filtered.length === 0) {
         const empty = document.createElement("div");
@@ -1206,7 +1251,10 @@
         title.textContent = st.name;
         const meta = document.createElement("div");
         meta.className = "item-meta";
-        meta.textContent = st.source;
+        const catBadge = document.createElement("span");
+        catBadge.className = "badge";
+        catBadge.textContent = prettyRadioCat(st.category);
+        meta.appendChild(catBadge);
         main.appendChild(title);
         main.appendChild(meta);
 
@@ -1244,6 +1292,7 @@
       try {
         const data = await api("/api/radio");
         allStations = data.stations || [];
+        renderRadioCategories();
         renderRadioList();
       } catch (err) { showToast(`Радио: ${err.message}`); }
     }
