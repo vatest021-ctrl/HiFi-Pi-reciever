@@ -1024,6 +1024,18 @@ class AudioArbiter:
             if "playing" in meta:
                 playing = bool(meta["playing"])
 
+        if not meta.get("title"):
+            node_title = ""
+            for n in streams.get(src, []):
+                mn = str(n.get("media_name") or "").strip()
+                if mn and mn.lower() not in ("playback", "audiostream", "audio stream"):
+                    node_title = mn
+                    break
+            if node_title:
+                meta["title"] = node_title
+            if canon == "linux_tcp" and not meta.get("artist") and ":" in src:
+                meta["artist"] = src.split(":", 1)[1]
+
         return {
             "active": True,
             "source": src,
@@ -1638,7 +1650,14 @@ class AudioArbiter:
                     playing = pw_state == "running"
 
                 streams.setdefault(src, []).append(
-                    {"id": nid, "playing": playing, "muted": muted, "pw_state": pw_state}
+                    {
+                        "id": nid,
+                        "playing": playing,
+                        "muted": muted,
+                        "pw_state": pw_state,
+                        "media_name": str(props.get("media.name") or ""),
+                        "app_name": str(props.get("application.name") or ""),
+                    }
                 )
 
             playing_sources = {

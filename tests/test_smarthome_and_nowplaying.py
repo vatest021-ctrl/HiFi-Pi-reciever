@@ -754,6 +754,31 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertEqual(np["title"], "Большая Игра")
             self.assertEqual(np["source_label"], "Радио · Наше Радио")
             self.assertEqual(np["art_url"], "https://example.com/cover.jpg")
+
+            # 3. Generic PipeWire / Linux TCP stream fallback populates media.name
+            self.arbiter.release_leader()
+            self.arbiter.fake_nodes = [
+                _make_sink_node(10),
+                _make_stream_node(
+                    61,
+                    "mpv",
+                    binary="mpv",
+                    props_extra={"media.name": "Chill Lounge Mix.mp3"},
+                ),
+            ]
+            self.arbiter.reconcile()
+            code, st_res2 = _http_req(f"{web_url}/api/status")
+            self.assertEqual(code, 200)
+            np2 = st_res2["status"]["now_playing"]
+            self.assertTrue(np2["active"])
+            self.assertEqual(np2["title"], "Chill Lounge Mix.mp3")
+
+            # 4. Web UI includes sticky now-playing dock
+            code, html = _http_req(f"{web_url}/")
+            self.assertEqual(code, 200)
+            self.assertIn("playerDock", html)
+            self.assertIn("miniStateBadge", html)
+            self.assertIn("player-dock.is-active", html)
         finally:
             aa.KODI_RPC_URL = orig_kodi_url
             web_srv.shutdown()

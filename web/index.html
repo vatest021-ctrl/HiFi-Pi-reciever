@@ -80,7 +80,23 @@
       color: #e0f2fe;
     }
 
-    /* Mini player bar */
+    /* Mini player dock */
+    .player-dock {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .player-dock.is-active {
+      position: sticky;
+      top: 8px;
+      z-index: 40;
+      padding: 6px;
+      margin: -6px;
+      border-radius: calc(var(--radius) + 4px);
+      background: rgba(13, 17, 23, 0.86);
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
     .mini-player {
       display: flex;
       flex-wrap: wrap;
@@ -90,6 +106,11 @@
       background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(21, 27, 38, 0.95));
       border: 1px solid var(--border);
       border-radius: var(--radius);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .mini-player.is-playing {
+      border-color: rgba(56, 189, 248, 0.55);
+      background: linear-gradient(135deg, rgba(20, 48, 72, 0.94), rgba(21, 27, 38, 0.97));
     }
     .mini-art {
       width: 52px;
@@ -369,35 +390,40 @@
       </div>
     </div>
 
-    <!-- Sticky mini player -->
-    <div class="mini-player">
-      <img id="miniArt" class="mini-art" alt="" />
-      <div class="mini-info">
-        <div id="miniTitle" class="mini-title">Ничего не играет</div>
-        <div id="miniMeta" class="mini-meta">Канал свободен</div>
+    <!-- Sticky now-playing dock -->
+    <div id="playerDock" class="player-dock">
+      <div id="miniPlayerCard" class="mini-player">
+        <img id="miniArt" class="mini-art" alt="" />
+        <div class="mini-info">
+          <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+            <span id="miniStateBadge" class="badge live" style="display:none; font-size:0.7rem; padding:2px 8px;">▶ Играет</span>
+            <div id="miniTitle" class="mini-title">Ничего не играет</div>
+          </div>
+          <div id="miniMeta" class="mini-meta">Канал свободен</div>
+        </div>
+        <div class="mini-ctrl">
+          <button id="webLiveBtn" class="btn sm" type="button" title="Слушать то, что сейчас играет на плате">🎧 Эфир с платы</button>
+          <button class="btn sm js-mini-ctrl" data-act="previous" title="Предыдущий">⏮</button>
+          <button class="btn sm primary js-mini-ctrl" data-act="play_pause" title="Пауза / Плей">⏯</button>
+          <button class="btn sm js-mini-ctrl" data-act="next" title="Следующий">⏭</button>
+        </div>
       </div>
-      <div class="mini-ctrl">
-        <button id="webLiveBtn" class="btn sm" type="button" title="Слушать то, что сейчас играет на плате">🎧 Эфир с платы</button>
-        <button class="btn sm js-mini-ctrl" data-act="previous" title="Предыдущий">⏮</button>
-        <button class="btn sm primary js-mini-ctrl" data-act="play_pause" title="Пауза / Плей">⏯</button>
-        <button class="btn sm js-mini-ctrl" data-act="next" title="Следующий">⏭</button>
-      </div>
-    </div>
 
-    <!-- Browser audio player bar -->
-    <div id="webPlayerBar" class="web-player hidden">
-      <div class="web-player-top">
-        <div class="web-player-info">
-          <span id="webPlayerBadge" class="badge live">В браузере</span>
-          <div id="webPlayerTitle" class="mini-title">Готово</div>
+      <!-- Browser audio player bar -->
+      <div id="webPlayerBar" class="web-player hidden">
+        <div class="web-player-top">
+          <div class="web-player-info">
+            <span id="webPlayerBadge" class="badge live">В браузере</span>
+            <div id="webPlayerTitle" class="mini-title">Готово</div>
+          </div>
+          <div class="row-actions">
+            <button id="webPrevBtn" class="btn sm hidden" type="button" title="Предыдущий трек в браузере">⏮</button>
+            <button id="webNextBtn" class="btn sm hidden" type="button" title="Следующий трек в браузере">⏭</button>
+            <button id="webStopBtn" class="btn sm danger" type="button" title="Остановить воспроизведение в браузере">⏹ Стоп</button>
+          </div>
         </div>
-        <div class="row-actions">
-          <button id="webPrevBtn" class="btn sm hidden" type="button" title="Предыдущий трек в браузере">⏮</button>
-          <button id="webNextBtn" class="btn sm hidden" type="button" title="Следующий трек в браузере">⏭</button>
-          <button id="webStopBtn" class="btn sm danger" type="button" title="Остановить воспроизведение в браузере">⏹ Стоп</button>
-        </div>
+        <audio id="webAudio" controls preload="none"></audio>
       </div>
-      <audio id="webAudio" controls preload="none"></audio>
     </div>
 
     <!-- Navigation tabs -->
@@ -710,6 +736,9 @@
       grabberLink: document.getElementById("grabberLink"),
       connBadge: document.getElementById("connBadge"),
       btThrottleBadge: document.getElementById("btThrottleBadge"),
+      playerDock: document.getElementById("playerDock"),
+      miniPlayerCard: document.getElementById("miniPlayerCard"),
+      miniStateBadge: document.getElementById("miniStateBadge"),
       miniArt: document.getElementById("miniArt"),
       miniTitle: document.getElementById("miniTitle"),
       miniMeta: document.getElementById("miniMeta"),
@@ -815,6 +844,7 @@
     let webQueue = [];
     let webQueueIndex = -1;
     let lastBoardTitle = "Ничего не играет";
+    let boardNowPlayingActive = false;
     let activeBrowserRadio = null;
     let browserRadioNpTimer = null;
 
@@ -823,6 +853,10 @@
       els.toast.classList.add("show");
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => els.toast.classList.remove("show"), 2600);
+    }
+
+    function updateDockSticky() {
+      els.playerDock.classList.toggle("is-active", boardNowPlayingActive || webMode !== "idle");
     }
 
     function updateWebPlayerUi() {
@@ -835,6 +869,7 @@
       els.webNextBtn.classList.toggle("hidden", !hasQueue);
       els.webPrevBtn.disabled = !hasQueue || webQueueIndex <= 0;
       els.webNextBtn.disabled = !hasQueue || webQueueIndex >= webQueue.length - 1;
+      updateDockSticky();
     }
 
     function setMediaMeta(title, artist = "HiFi-Receiver", artUrl = "") {
@@ -1047,21 +1082,34 @@
 
       // Mini player
       const np = st.now_playing || {};
+      boardNowPlayingActive = Boolean(np.active);
       const artSrc = np.art_url ? `/api/artwork?url=${encodeURIComponent(np.art_url)}` : FALLBACK_ART;
       if (els.miniArt.dataset.src !== artSrc) {
         els.miniArt.dataset.src = artSrc;
         els.miniArt.src = artSrc;
         els.miniArt.onerror = () => { els.miniArt.src = FALLBACK_ART; };
       }
+      els.miniPlayerCard.classList.toggle("is-playing", boardNowPlayingActive);
       if (np.active) {
+        els.miniStateBadge.style.display = "inline-flex";
+        els.miniStateBadge.className = np.playing === false ? "badge warn" : "badge live";
+        els.miniStateBadge.textContent = np.playing === false ? "⏸ Пауза" : "▶ Играет";
         els.miniTitle.textContent = np.title || np.source_label || "Воспроизведение";
-        els.miniMeta.textContent = `${np.source_label || ""}${np.artist ? " · " + np.artist : ""}`;
+        const metaParts = [];
+        if (np.source_label) metaParts.push(np.source_label);
+        if (np.artist) metaParts.push(np.artist);
+        if (np.album && (!np.source_label || !np.source_label.includes(np.album)) && np.album !== np.artist) {
+          metaParts.push(np.album);
+        }
+        els.miniMeta.textContent = metaParts.join(" · ") || "Активный источник";
         lastBoardTitle = `${els.miniTitle.textContent}${np.artist ? " — " + np.artist : ""}`;
       } else {
+        els.miniStateBadge.style.display = "none";
         els.miniTitle.textContent = "Ничего не играет";
         els.miniMeta.textContent = "Канал свободен";
         lastBoardTitle = "Ничего не играет";
       }
+      updateDockSticky();
       if (webMode === "live") {
         els.webPlayerTitle.textContent = lastBoardTitle === "Ничего не играет"
           ? "Прямой эфир с платы (ожидание звука)"

@@ -1718,6 +1718,7 @@ def make_web_handler(
                 if code == 200 and isinstance(resp.get("status"), dict):
                     resp["status"]["display"] = get_display_status(display_bin)
                     resp["status"]["smarthome"] = self._get_smarthome_status()
+                    enrich_status_with_radio_metadata(resp["status"], radio_dir=radio_dir)
                 self._send_json(code, resp)
                 return
 
