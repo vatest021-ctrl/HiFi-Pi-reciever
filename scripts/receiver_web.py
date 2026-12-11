@@ -1147,9 +1147,9 @@ context.modules = [
       }}
       playback.props = {{
         node.name        = "effect_output.hifi_eq"
-        media.class      = "Audio/Stream"
         audio.position   = [ "FL" "FR" ]
         target.object    = "alsa_output.platform-sound.stereo-fallback"
+        stream.dont-remix = true
         node.passive     = true
       }}
     }}
