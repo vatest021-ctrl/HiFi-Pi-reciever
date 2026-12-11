@@ -314,11 +314,44 @@
       padding: 4px;
     }
     .toast {
-      position: fixed; bottom: 16px; right: 16px; background: #1e293b; color: var(--text);
+      position: fixed; bottom: 72px; right: 16px; background: #1e293b; color: var(--text);
       border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 0.85rem;
       opacity: 0; pointer-events: none; transition: opacity 0.2s; max-width: 340px; z-index: 50;
     }
     .toast.show { opacity: 1; }
+    .scroll-top-btn {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      border: 1px solid rgba(56, 189, 248, 0.5);
+      background: rgba(21, 27, 38, 0.92);
+      color: #bae6fd;
+      font-size: 1.25rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+      z-index: 45;
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: opacity 0.2s, transform 0.2s, border-color 0.15s, background 0.15s;
+    }
+    .scroll-top-btn.show {
+      opacity: 1;
+      transform: translateY(0);
+      pointer-events: auto;
+    }
+    .scroll-top-btn:hover {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.2);
+    }
   </style>
 </head>
 <body>
@@ -658,6 +691,7 @@
     </div>
   </div>
 
+  <button id="scrollTopBtn" class="scroll-top-btn" type="button" title="Наверх страницы" aria-label="Наверх страницы">↑</button>
   <div id="toast" class="toast"></div>
 
   <script>
@@ -1798,10 +1832,20 @@
         }
       } catch (err) { showToast(`Файлы: ${err.message}`); }
     }
-    els.filesUpBtn.addEventListener("click", () => {
+      els.filesUpBtn.addEventListener("click", () => {
       if (filesParentPath !== null) loadFiles(filesParentPath);
     });
     els.reloadFilesBtn.addEventListener("click", () => loadFiles(currentFilesPath));
+
+    const scrollTopBtn = document.getElementById("scrollTopBtn");
+    function updateScrollTopBtn() {
+      scrollTopBtn.classList.toggle("show", (window.scrollY || document.documentElement.scrollTop || 0) > 220);
+    }
+    window.addEventListener("scroll", updateScrollTopBtn, { passive: true });
+    scrollTopBtn.addEventListener("click", () => {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+    updateScrollTopBtn();
 
     refresh();
     setInterval(refresh, 2000);

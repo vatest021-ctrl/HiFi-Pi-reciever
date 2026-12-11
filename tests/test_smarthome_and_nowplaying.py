@@ -631,6 +631,7 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertIn("/api/files/stream", html)
             self.assertIn("__favorites__", html)
             self.assertIn("Любимые", html)
+            self.assertIn("scrollTopBtn", html)
         finally:
             web_srv.shutdown()
             web_srv.server_close()
