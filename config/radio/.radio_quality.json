@@ -369,10 +369,10 @@
   },
   "https://dfm-dfmchill.hostingradio.ru/dfmchill96.aacp": {
     "codec": "AAC",
-    "bitrate_kbps": 101,
+    "bitrate_kbps": 96,
     "sample_rate": 44100,
     "channels": 2,
-    "label": "AAC 101 kbps",
+    "label": "AAC 96 kbps",
     "tier": "std"
   },
   "https://dfm-dfmclub.hostingradio.ru/dfmclub96.aacp": {
@@ -1870,5 +1870,141 @@
     "channels": 2,
     "label": "MP3 128 kbps",
     "tier": "std"
+  },
+  "https://mc-chilllonge.hostingradio.ru/chilllonge96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://montecarlo.hostingradio.ru/montecarlo128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://chilla.amgradio.ru/ChillaFM": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://chillrussia.ru/chillradio": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "https://stream5.radiogoose.ru/listen/deep/play": {
+    "codec": "AAC",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 128 kbps",
+    "tier": "hq"
+  },
+  "https://stream.deep1.ru/deep1mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://listen7.myradio24.com/kinozaltv_320": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "http://193.33.170.218:8000/RoyalLounge": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://abs.zaycev.fm/relax128k": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://pub0201.101.ru/stream/air/aac/64/200": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "http://79.120.39.202:8000/deephouse": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
+  },
+  "https://media-ssl.musicradio.com/CapitalChillMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://az1.mediacp.eu/listen/100coverslounge/radio.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://strm112.1.fm/ibizachill_mobile_mp3?aw_0_req.gdpr=true": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/bossanova_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://allzic53.ice.infomaniak.ch/allzic53.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://listen.atomic.radio/acoustic.m3u8": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
   }
 }

@@ -333,11 +333,12 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
 
             repo_radio_dir = os.path.abspath(os.path.join(WEB_DIR, "..", "config", "radio"))
             repo_stations = rw.parse_radio_stations(repo_radio_dir)
-            self.assertGreaterEqual(len(repo_stations), 230)
-            self.assertEqual(len(repo_stations), 234)
+            self.assertGreaterEqual(len(repo_stations), 250)
+            self.assertEqual(len(repo_stations), 251)
             cats = {s["category"] for s in repo_stations}
-            self.assertEqual(len(cats), 12)
+            self.assertEqual(len(cats), 13)
             self.assertIn("12. Новости и Разговорное", cats)
+            self.assertIn("13. Чилл-миксы и Каверы", cats)
             rr_count = sum(1 for s in repo_stations if s["category"] == "02. Радио Рекорд")
             self.assertEqual(rr_count, 117)
             enriched_repo, _ = rw.enrich_radio_stations(repo_stations, stats_path=None, radio_dir=repo_radio_dir)
