@@ -921,7 +921,7 @@ class AudioArbiter:
                     "method": "Player.GetItem",
                     "params": {
                         "playerid": pid,
-                        "properties": ["title", "artist", "album", "thumbnail", "duration"],
+                        "properties": ["title", "artist", "album", "thumbnail", "duration", "file"],
                     },
                     "id": 2,
                 },
@@ -941,6 +941,15 @@ class AudioArbiter:
             props = prop_res.get("result") or {}
             artist_val = item.get("artist") or []
             artist = ", ".join(str(a) for a in artist_val) if isinstance(artist_val, list) else str(artist_val)
+            title = str(item.get("title") or item.get("label") or "")
+            file_url = str(item.get("file") or "")
+            if file_url.startswith(("http://", "https://")) and not artist:
+                for sep in (" — ", " – ", " - "):
+                    if sep in title:
+                        left, right = title.split(sep, 1)
+                        if left.strip() and right.strip():
+                            artist, title = left.strip(), right.strip()
+                            break
             thumb = str(item.get("thumbnail") or "")
             if thumb.startswith("image://"):
                 kodi_base = KODI_RPC_URL.rsplit("/jsonrpc", 1)[0]
@@ -956,10 +965,11 @@ class AudioArbiter:
                 ) * 1000 + int(obj.get("milliseconds", 0))
 
             return {
-                "title": str(item.get("title") or item.get("label") or ""),
+                "title": title,
                 "artist": artist,
                 "album": str(item.get("album") or ""),
                 "art_url": thumb,
+                "stream_url": file_url if file_url.startswith(("http://", "https://")) else "",
                 "duration_ms": _kodi_t_ms(props.get("totaltime")) or int(item.get("duration", 0) or 0) * 1000,
                 "position_ms": _kodi_t_ms(props.get("time")),
                 "playing": int(props.get("speed", 1) or 0) != 0,
@@ -1022,6 +1032,7 @@ class AudioArbiter:
             "artist": str(meta.get("artist") or ""),
             "album": str(meta.get("album") or ""),
             "art_url": str(meta.get("art_url") or ""),
+            "stream_url": str(meta.get("stream_url") or ""),
             "duration_ms": int(meta.get("duration_ms", 0) or 0),
             "position_ms": int(meta.get("position_ms", 0) or 0),
             "playing": playing,

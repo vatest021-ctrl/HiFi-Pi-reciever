@@ -815,6 +815,8 @@
     let webQueue = [];
     let webQueueIndex = -1;
     let lastBoardTitle = "Ничего не играет";
+    let activeBrowserRadio = null;
+    let browserRadioNpTimer = null;
 
     function showToast(msg) {
       els.toast.textContent = msg;
@@ -835,12 +837,48 @@
       els.webNextBtn.disabled = !hasQueue || webQueueIndex >= webQueue.length - 1;
     }
 
-    function setMediaMeta(title, artist = "HiFi-Receiver") {
+    function setMediaMeta(title, artist = "HiFi-Receiver", artUrl = "") {
       if (!("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
       try {
-        navigator.mediaSession.metadata = new MediaMetadata({ title, artist });
+        const opts = { title, artist };
+        if (artUrl) {
+          opts.artwork = [{ src: `/api/artwork?url=${encodeURIComponent(artUrl)}` }];
+        }
+        navigator.mediaSession.metadata = new MediaMetadata(opts);
         navigator.mediaSession.setActionHandler("previoustrack", webQueueIndex > 0 ? () => playQueueTrack(webQueueIndex - 1) : null);
         navigator.mediaSession.setActionHandler("nexttrack", webQueueIndex < webQueue.length - 1 ? () => playQueueTrack(webQueueIndex + 1) : null);
+      } catch (_e) {}
+    }
+
+    function stopBrowserRadioPolling() {
+      activeBrowserRadio = null;
+      if (browserRadioNpTimer) {
+        clearInterval(browserRadioNpTimer);
+        browserRadioNpTimer = null;
+      }
+    }
+
+    async function refreshBrowserRadioNowPlaying() {
+      if (webMode !== "radio" || !activeBrowserRadio) return;
+      const targetUrl = activeBrowserRadio.url;
+      const cleanStation = (activeBrowserRadio.name || "").replace(/^\d+\.\s*/, "");
+      try {
+        const res = await api(`/api/radio/nowplaying?url=${encodeURIComponent(targetUrl)}`);
+        if (webMode !== "radio" || !activeBrowserRadio || activeBrowserRadio.url !== targetUrl) return;
+        const station = res.station || cleanStation;
+        const artist = (res.artist || "").trim();
+        const title = (res.title || "").trim();
+        els.webPlayerBadge.textContent = station ? `Радио · ${station}` : "Радио в браузере";
+        if (artist && title) {
+          els.webPlayerTitle.textContent = `${artist} — ${title}`;
+          setMediaMeta(title, `${artist} · ${station}`, res.art_url || "");
+        } else if (title) {
+          els.webPlayerTitle.textContent = title;
+          setMediaMeta(title, station || "Радио", res.art_url || "");
+        } else {
+          els.webPlayerTitle.textContent = station || activeBrowserRadio.name;
+          setMediaMeta(station || activeBrowserRadio.name, "Интернет-радио", res.art_url || "");
+        }
       } catch (_e) {}
     }
 
@@ -848,6 +886,7 @@
       webMode = "idle";
       webQueue = [];
       webQueueIndex = -1;
+      stopBrowserRadioPolling();
       try {
         els.webAudio.pause();
         els.webAudio.removeAttribute("src");
@@ -858,6 +897,7 @@
     }
 
     function playWebStream(url, mode, badgeText, titleText) {
+      if (mode !== "radio") stopBrowserRadioPolling();
       try {
         els.webAudio.pause();
       } catch (_e) {}
@@ -893,10 +933,15 @@
     function playRadioInBrowser(st) {
       webQueue = [];
       webQueueIndex = -1;
+      stopBrowserRadioPolling();
+      activeBrowserRadio = st;
+      const cleanName = (st.name || "").replace(/^\d+\.\s*/, "");
       const url = `/api/radio/stream?url=${encodeURIComponent(st.url)}`;
-      playWebStream(url, "radio", "Радио в браузере", st.name);
-      showToast(`Слушаем в браузере: ${st.name}`);
+      playWebStream(url, "radio", `Радио · ${cleanName}`, cleanName);
+      showToast(`Слушаем в браузере: ${cleanName}`);
       setTimeout(loadRadio, 800);
+      setTimeout(refreshBrowserRadioNowPlaying, 1100);
+      browserRadioNpTimer = setInterval(refreshBrowserRadioNowPlaying, 7000);
     }
 
     function playQueueTrack(idx) {

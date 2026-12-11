@@ -9,6 +9,7 @@ Exposes a mobile-friendly dashboard on :8091 for:
 """
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import gzip
 import json
 import logging
 import os
@@ -599,6 +600,292 @@ def record_radio_play(
             sync_favorites_folder(stations, stats_path=stats_path, radio_dir=radio_dir)
         except Exception:
             pass
+
+
+_RADIO_NP_LOCK = threading.Lock()
+_RADIO_NP_CACHE = {}
+_RADIO_NP_INFLIGHT = set()
+_RR_STATIONS_MAP = {"ts": 0.0, "by_url": {}}
+_RR_NOW_MAP = {"ts": 0.0, "by_id": {}}
+
+
+def _clean_station_label(name):
+    return re.sub(r"^\d+\.\s*", "", str(name or "")).strip()
+
+
+def split_artist_title(raw_title):
+    """Split radio StreamTitle like 'Artist - Song' into (artist, title)."""
+    txt = str(raw_title or "").strip()
+    if not txt or txt in ("-", "—", "unknown", "Unknown"):
+        return "", ""
+    for sep in (" — ", " – ", " - "):
+        if sep in txt:
+            left, right = txt.split(sep, 1)
+            if left.strip() and right.strip():
+                return left.strip(), right.strip()
+    return "", txt
+
+
+def parse_icy_metadata_block(raw_bytes):
+    """Decode ICY metadata bytes (UTF-8 or cp1251) into track, artist, and image URL."""
+    cleaned = bytes(raw_bytes or b"").rstrip(b"\x00")
+    if not cleaned:
+        return {"raw_title": "", "artist": "", "title": "", "art_url": ""}
+    try:
+        text = cleaned.decode("utf-8")
+    except UnicodeDecodeError:
+        text = cleaned.decode("cp1251", errors="replace")
+
+    raw_title = ""
+    m_title = re.search(r"StreamTitle='(.*?)';(?:\s*[A-Za-z_]+=|$)", text)
+    if not m_title:
+        m_title = re.search(r"StreamTitle='([^']*)'", text)
+    if m_title:
+        raw_title = m_title.group(1).strip()
+
+    art_url = ""
+    m_url = re.search(r"StreamUrl='(.*?)';(?:\s*[A-Za-z_]+=|$)", text)
+    if not m_url:
+        m_url = re.search(r"StreamUrl='([^']*)'", text)
+    if m_url:
+        cand = m_url.group(1).strip()
+        p = urllib.parse.urlparse(cand)
+        if p.scheme in ("http", "https") and p.path.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+            art_url = cand
+
+    artist, title = split_artist_title(raw_title)
+    return {"raw_title": raw_title, "artist": artist, "title": title, "art_url": art_url}
+
+
+def _read_exact(stream, n):
+    chunks = []
+    remaining = n
+    while remaining > 0:
+        part = stream.read(remaining)
+        if not part:
+            break
+        chunks.append(part)
+        remaining -= len(part)
+    return b"".join(chunks)
+
+
+def fetch_icy_now_playing(url, timeout=4.0):
+    """Fetch a single Icecast/SHOUTcast ICY metadata block from a live stream."""
+    if not url or ".m3u8" in url.lower():
+        return {}
+    req = urllib.request.Request(
+        url,
+        headers={"Icy-MetaData": "1", "User-Agent": "HiFi-Receiver/1.0"},
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        icy_name = (resp.headers.get("icy-name") or "").strip()
+        try:
+            metaint = int(resp.headers.get("icy-metaint") or 0)
+        except ValueError:
+            metaint = 0
+        if metaint <= 0 or metaint > 512000:
+            return {"icy_name": icy_name, "raw_title": "", "artist": "", "title": "", "art_url": ""}
+        audio_skip = _read_exact(resp, metaint)
+        if len(audio_skip) < metaint:
+            return {"icy_name": icy_name, "raw_title": "", "artist": "", "title": "", "art_url": ""}
+        len_byte = resp.read(1)
+        if not len_byte:
+            return {"icy_name": icy_name, "raw_title": "", "artist": "", "title": "", "art_url": ""}
+        meta_len = len_byte[0] * 16
+        raw_meta = _read_exact(resp, meta_len) if meta_len > 0 else b""
+    parsed = parse_icy_metadata_block(raw_meta)
+    parsed["icy_name"] = icy_name
+    return parsed
+
+
+def _fetch_json_gzip(url, timeout=4.0):
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept-Encoding": "gzip"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+    if raw[:2] == b"\x1f\x8b":
+        raw = gzip.decompress(raw)
+    return json.loads(raw.decode("utf-8", errors="replace"))
+
+
+def fetch_record_now_playing(url, timeout=4.0):
+    """Resolve current track/artist/cover for Radio Record stations via public API."""
+    if "radiorecord.hostingradio.ru" not in url and "air.unmixed.ru/record" not in url:
+        return {}
+    now = time.time()
+    by_url = _RR_STATIONS_MAP["by_url"]
+    if not by_url or (now - _RR_STATIONS_MAP["ts"] > 3600):
+        data = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/", timeout=timeout)
+        mapping = {}
+        for st in (data.get("result") or {}).get("stations") or []:
+            sid = st.get("id")
+            if not sid:
+                continue
+            for key in ("stream_320", "stream_128", "stream_96", "stream_64", "stream_hls"):
+                su = (st.get(key) or "").strip()
+                if su:
+                    mapping[su] = sid
+                    mapping[su.replace("https://", "http://")] = sid
+                    mapping[su.replace("http://", "https://")] = sid
+            if st.get("prefix") == "record":
+                mapping["https://air.unmixed.ru/record320"] = sid
+        if mapping:
+            _RR_STATIONS_MAP["by_url"] = mapping
+            _RR_STATIONS_MAP["ts"] = now
+            by_url = mapping
+
+    sid = by_url.get(url)
+    if not sid:
+        return {}
+
+    by_id = _RR_NOW_MAP["by_id"]
+    if not by_id or (now - _RR_NOW_MAP["ts"] > 8.0):
+        ndata = _fetch_json_gzip("https://www.radiorecord.ru/api/stations/now/", timeout=timeout)
+        parsed_map = {}
+        for entry in ndata.get("result") or []:
+            eid = entry.get("id")
+            tr = entry.get("track") or {}
+            artist = str(tr.get("artist") or "").strip()
+            song = str(tr.get("song") or "").strip()
+            img = str(tr.get("image600") or tr.get("image200") or "").strip()
+            if not img.startswith(("http://", "https://")):
+                img = ""
+            if eid is not None:
+                parsed_map[eid] = {
+                    "artist": artist,
+                    "title": song,
+                    "raw_title": f"{artist} - {song}" if artist and song else song,
+                    "art_url": img,
+                    "icy_name": "Radio Record",
+                }
+        if parsed_map:
+            _RR_NOW_MAP["by_id"] = parsed_map
+            _RR_NOW_MAP["ts"] = now
+            by_id = parsed_map
+
+    return dict(by_id.get(sid) or {})
+
+
+def get_radio_now_playing(
+    url,
+    radio_dir=RADIO_DIR,
+    nonblocking=False,
+    cache_ttl=6.0,
+    timeout=4.0,
+    icy_fn=None,
+    record_fn=None,
+):
+    """Resolve live radio artist/title/cover with short TTL cache and optional async refresh."""
+    stations = parse_radio_stations(radio_dir)
+    match = next((s for s in stations if s["url"] == url), None)
+    station_label = _clean_station_label(match["name"]) if match else ""
+    now = time.monotonic()
+
+    with _RADIO_NP_LOCK:
+        cached = _RADIO_NP_CACHE.get(url)
+        if cached and (now - cached["ts"] < cache_ttl):
+            res = dict(cached["data"])
+            if station_label:
+                res["station"] = station_label
+            return res
+
+    def _compute():
+        res = {
+            "url": url,
+            "station": station_label,
+            "artist": "",
+            "title": "",
+            "raw_title": "",
+            "art_url": "",
+            "icy_name": "",
+        }
+        try:
+            rr = (record_fn or fetch_record_now_playing)(url, timeout=timeout)
+            if rr and (rr.get("title") or rr.get("artist")):
+                res.update({k: rr.get(k, "") for k in ("artist", "title", "raw_title", "art_url", "icy_name")})
+            else:
+                icy = (icy_fn or fetch_icy_now_playing)(url, timeout=timeout)
+                if icy:
+                    res.update({k: icy.get(k, "") for k in ("artist", "title", "raw_title", "art_url", "icy_name")})
+        except Exception:
+            pass
+        if not res["station"] and res["icy_name"]:
+            res["station"] = res["icy_name"]
+        with _RADIO_NP_LOCK:
+            _RADIO_NP_CACHE[url] = {"ts": time.monotonic(), "data": dict(res)}
+            _RADIO_NP_INFLIGHT.discard(url)
+        return res
+
+    if nonblocking:
+        with _RADIO_NP_LOCK:
+            if url not in _RADIO_NP_INFLIGHT:
+                _RADIO_NP_INFLIGHT.add(url)
+                threading.Thread(target=_compute, daemon=True).start()
+            if cached:
+                res = dict(cached["data"])
+                if station_label:
+                    res["station"] = station_label
+                return res
+        return {
+            "url": url,
+            "station": station_label,
+            "artist": "",
+            "title": "",
+            "raw_title": "",
+            "art_url": "",
+            "icy_name": "",
+        }
+
+    return _compute()
+
+
+def enrich_status_with_radio_metadata(status, radio_dir=RADIO_DIR, icy_fn=None, record_fn=None):
+    """Augment Kodi HTTP radio now_playing status with live artist, track, station, and cover art."""
+    if not isinstance(status, dict):
+        return status
+    np = status.get("now_playing")
+    if not isinstance(np, dict) or not np.get("active"):
+        return status
+    if np.get("source") != "kodi":
+        return status
+    stream_url = str(np.get("stream_url") or "").strip()
+    if not stream_url.startswith(("http://", "https://")):
+        return status
+
+    info = get_radio_now_playing(
+        stream_url,
+        radio_dir=radio_dir,
+        nonblocking=True,
+        icy_fn=icy_fn,
+        record_fn=record_fn,
+    )
+    station = info.get("station") or ""
+    if station:
+        np["station"] = station
+        np["source_label"] = f"Радио · {station}"
+        if not np.get("album"):
+            np["album"] = station
+
+    if info.get("artist") and info.get("title"):
+        np["artist"] = info["artist"]
+        np["title"] = info["title"]
+    elif info.get("title") and (
+        not np.get("title")
+        or str(np.get("title")).startswith("http")
+        or str(np.get("title")).endswith(".strm")
+        or np.get("title") == "Kodi"
+    ):
+        np["title"] = info["title"]
+    elif station and (
+        not np.get("title")
+        or str(np.get("title")).startswith("http")
+        or str(np.get("title")).endswith(".strm")
+        or np.get("title") == "Kodi"
+    ):
+        np["title"] = station
+
+    if info.get("art_url") and not np.get("art_url"):
+        np["art_url"] = info["art_url"]
+    return status
 
 
 def kodi_rpc_call(method, params=None, kodi_url=KODI_RPC_URL, timeout=2.5):
@@ -1307,6 +1594,7 @@ def make_web_handler(
                 if code == 200:
                     status["display"] = get_display_status(display_bin)
                     status["smarthome"] = self._get_smarthome_status()
+                    enrich_status_with_radio_metadata(status, radio_dir=radio_dir)
                     self._send_json(200, {"ok": True, "status": status})
                 else:
                     self._send_json(code, status)
@@ -1349,6 +1637,23 @@ def make_web_handler(
                         "favorites": favorites,
                     },
                 )
+                return
+            if path == "/api/radio/nowplaying":
+                params = urllib.parse.parse_qs(query_str)
+                url = (params.get("url") or [""])[0].strip()
+                if not url:
+                    self._send_json(400, {"ok": False, "error": "Missing url parameter"})
+                    return
+                parsed_u = urllib.parse.urlparse(url)
+                if parsed_u.scheme not in ("http", "https"):
+                    self._send_json(400, {"ok": False, "error": "Unsupported radio URL scheme"})
+                    return
+                allowed = {s["url"] for s in parse_radio_stations(radio_dir)}
+                if url not in allowed:
+                    self._send_json(403, {"ok": False, "error": "Radio station not configured"})
+                    return
+                info = get_radio_now_playing(url, radio_dir=radio_dir, nonblocking=False)
+                self._send_json(200, {"ok": True, **info})
                 return
             if path == "/api/files":
                 params = urllib.parse.parse_qs(query_str)

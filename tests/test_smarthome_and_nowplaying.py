@@ -632,11 +632,138 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertIn("__favorites__", html)
             self.assertIn("Любимые", html)
             self.assertIn("scrollTopBtn", html)
+            self.assertIn("/api/radio/nowplaying", html)
         finally:
             web_srv.shutdown()
             web_srv.server_close()
             arb_srv.shutdown()
             arb_srv.server_close()
+
+    def test_radio_icy_now_playing_and_status_enrichment(self):
+        # Unit checks: apostrophes, UTF-8 & cp1251, non-image StreamUrl filtering
+        p1 = rw.parse_icy_metadata_block(
+            b"StreamTitle='Spoon - Don't You Evah';StreamUrl='http://img.radioparadise.com/covers/l/11971.jpg';"
+        )
+        self.assertEqual(p1["artist"], "Spoon")
+        self.assertEqual(p1["title"], "Don't You Evah")
+        self.assertEqual(p1["art_url"], "http://img.radioparadise.com/covers/l/11971.jpg")
+
+        p2 = rw.parse_icy_metadata_block(
+            "StreamTitle='Пикник - Большая Игра';StreamUrl='http://example.com/page';".encode("cp1251")
+        )
+        self.assertEqual(p2["artist"], "Пикник")
+        self.assertEqual(p2["title"], "Большая Игра")
+        self.assertEqual(p2["art_url"], "")
+
+        class MockIcyHandler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                meta = b"StreamTitle='\xd0\x9f\xd0\xb8\xd0\xba\xd0\xbd\xd0\xb8\xd0\xba - \xd0\x91\xd0\xbe\xd0\xbb\xd1\x8c\xd1\x88\xd0\xb0\xd1\x8f \xd0\x98\xd0\xb3\xd1\x80\xd0\xb0';StreamUrl='https://example.com/cover.jpg';"
+                pad_len = ((len(meta) + 15) // 16) * 16
+                meta_padded = meta.ljust(pad_len, b"\x00")
+                payload = b"A" * 16 + bytes([pad_len // 16]) + meta_padded
+                self.send_response(200)
+                self.send_header("Content-Type", "audio/mpeg")
+                self.send_header("icy-name", "NASHE Radio")
+                self.send_header("icy-metaint", "16")
+                self.end_headers()
+                self.wfile.write(payload)
+
+        icy_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockIcyHandler)
+        threading.Thread(target=icy_srv.serve_forever, daemon=True).start()
+        icy_url = f"http://127.0.0.1:{icy_srv.server_address[1]}/nashe"
+
+        radio_dir = os.path.join(self.tmpdir.name, "radio_icy")
+        os.makedirs(os.path.join(radio_dir, "04. Rock"), exist_ok=True)
+        with open(os.path.join(radio_dir, "04. Rock", "01. Наше Радио.strm"), "w", encoding="utf-8") as fh:
+            fh.write(icy_url + "\n")
+
+        # Mock Kodi returning active radio stream
+        class KodiItemHandler(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                m = body.get("method")
+                if m == "Player.GetActivePlayers":
+                    res = [{"playerid": 0, "type": "audio"}]
+                elif m == "Player.GetItem":
+                    res = {"item": {"label": "01. Наше Радио.strm", "title": "", "artist": [], "file": icy_url}}
+                elif m == "Player.GetProperties":
+                    res = {"time": {"hours": 0, "minutes": 0, "seconds": 5}, "totaltime": {}, "speed": 1}
+                else:
+                    res = "OK"
+                raw = json.dumps({"jsonrpc": "2.0", "id": body.get("id", 1), "result": res}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        kodi_srv = ThreadingHTTPServer(("127.0.0.1", 0), KodiItemHandler)
+        threading.Thread(target=kodi_srv.serve_forever, daemon=True).start()
+        orig_kodi_url = aa.KODI_RPC_URL
+        aa.KODI_RPC_URL = f"http://127.0.0.1:{kodi_srv.server_address[1]}/jsonrpc"
+
+        self.arbiter.fake_nodes = [
+            _make_sink_node(10),
+            _make_stream_node(51, "Kodi", binary="kodi.bin"),
+        ]
+        self.arbiter.reconcile()
+
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            radio_dir=radio_dir,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            # 1. Explicit /api/radio/nowplaying for browser player
+            q = urllib.parse.quote(icy_url, safe="")
+            code, np_res = _http_req(f"{web_url}/api/radio/nowplaying?url={q}")
+            self.assertEqual(code, 200)
+            self.assertEqual(np_res["station"], "Наше Радио")
+            self.assertEqual(np_res["artist"], "Пикник")
+            self.assertEqual(np_res["title"], "Большая Игра")
+            self.assertEqual(np_res["art_url"], "https://example.com/cover.jpg")
+
+            # Unconfigured URL rejected
+            bad_q = urllib.parse.quote("http://127.0.0.1/other", safe="")
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                _http_req(f"{web_url}/api/radio/nowplaying?url={bad_q}")
+            self.assertEqual(ctx.exception.code, 403)
+
+            # 2. /api/status enriches Kodi radio stream_url automatically from cache
+            code, st_res = _http_req(f"{web_url}/api/status")
+            self.assertEqual(code, 200)
+            np = st_res["status"]["now_playing"]
+            self.assertTrue(np["active"])
+            self.assertEqual(np["station"], "Наше Радио")
+            self.assertEqual(np["artist"], "Пикник")
+            self.assertEqual(np["title"], "Большая Игра")
+            self.assertEqual(np["source_label"], "Радио · Наше Радио")
+            self.assertEqual(np["art_url"], "https://example.com/cover.jpg")
+        finally:
+            aa.KODI_RPC_URL = orig_kodi_url
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            kodi_srv.shutdown()
+            kodi_srv.server_close()
+            icy_srv.shutdown()
+            icy_srv.server_close()
 
 
 if __name__ == "__main__":
