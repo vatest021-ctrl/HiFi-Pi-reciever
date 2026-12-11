@@ -1,0 +1,1874 @@
+{
+  "http://188.40.109.122:8000/ices3": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "http://23.105.238.4/gpm-avtoradio495.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "http://29318.live.streamtheworld.com/977_80_SC": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://87.244.47.90:8000/rh": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://bookradio.hostingradio.ru:8069/fm": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://chanson.hostingradio.ru:8041/chanson256.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://choco.hostingradio.ru:10010/fm": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://dorognoe.hostingradio.ru:8000/dorognoe": {
+    "codec": "MP3",
+    "bitrate_kbps": 64,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 64 kbps",
+    "tier": "low"
+  },
+  "http://emgspb.hostingradio.ru/eldoradio128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://emgspb.hostingradio.ru/novoespb128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://icecast-piterfm.cdnvideo.ru/piterfm": {
+    "codec": "MP3",
+    "bitrate_kbps": 160,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 160 kbps",
+    "tier": "std"
+  },
+  "http://icecast-studio21.cdnvideo.ru/KalynaK_1a": {
+    "codec": "MP3",
+    "bitrate_kbps": 160,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 160 kbps",
+    "tier": "std"
+  },
+  "http://icecast-studio21.cdnvideo.ru/S21cl_1r": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://iskatel.hostingradio.ru:8015/iskatel-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://jking.cdnstream1.com/b22139_128mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "http://listen.rusongs.ru/ru-mp3-128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://live.lofiradio.ru:8000/lofi_mp3_320": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "http://main.hostingradio.ru/jazz-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://mp3channels.webradio.antenne.de/workout-hits": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://nashe1.hostingradio.ru/nashe-256": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://nashe1.hostingradio.ru/rock-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://online-1.gkvr.ru:8000/dacha_krd_128.aac": {
+    "codec": "AAC",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 128 kbps",
+    "tier": "hq"
+  },
+  "http://radio.plaza.one/mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://radio7server.streamr.ru:8040/radio7256.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://relax.stream.publicradio.org/relax.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://retro.volna.top/Retro": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://retro70.hostingradio.ru:8025/retro70-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://retro90.hostingradio.ru:8025/retro90-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://retroserver.streamr.ru:8043/retro128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://sc.hot108.com:4000/": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://server1.chilltrax.com:9000/": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "http://stream.radioparadise.com/aac-320": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
+  },
+  "http://stream.radioparadise.com/eclectic-320": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
+  },
+  "http://stream.radioparadise.com/mellow-320": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
+  },
+  "http://stream.radioparadise.com/rock-320": {
+    "codec": "AAC",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 320 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/atr_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/club_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/deephouse_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/jamz_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "http://strm112.1.fm/top40_mobile_mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://aircast.breaking-bass.ru:8443/air": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "https://bfm.hostingradio.ru:9075/fm": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://channels.fonotron.ru:8000/Chan_67_256.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://channels.fonotron.ru:8000/Chan_73_256.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://channels.fonotron.ru:8000/Chan_76_256.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://de2.streamingpulse.com/stream/vcr": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://dfm-dfmchill.hostingradio.ru/dfmchill96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 101,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 101 kbps",
+    "tier": "std"
+  },
+  "https://dfm-dfmclub.hostingradio.ru/dfmclub96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dfm-dfmdeep.hostingradio.ru/dfmdeep96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dfm-dfmrusdance.hostingradio.ru/dfmrusdance96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dfm-disc90.hostingradio.ru/disc9096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dfm-trance.hostingradio.ru/trance96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dfm.hostingradio.ru/dfm96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://dirxiph.amgradio.ru/DeepFM": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://dirxiph.amgradio.ru/RusRock": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://europaplus.hostingradio.ru:8014/europaplus320.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://evcast.mediacp.eu:2075/stream": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://hitfm.hostingradio.ru/hitfm128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://hls-01-rbc.hostingradio.ru/rbc-fed0/playlist.m3u8": {
+    "codec": "AAC",
+    "bitrate_kbps": 112,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 112 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/beatblender-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/deepspaceone-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/defcon-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/dronezone-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/groovesalad-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/lush-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/metal-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://ice4.somafm.com/secretagent-128-mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://icecast-mirtv.cdnvideo.ru/radio_mir_256": {
+    "codec": "AAC",
+    "bitrate_kbps": 326,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 326 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-radiovanya.cdnvideo.ru/radiovanya": {
+    "codec": "AAC",
+    "bitrate_kbps": 64,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 64 kbps",
+    "tier": "std"
+  },
+  "https://icecast-rian.cdnvideo.ru/voicerus": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-vgtrk.cdnvideo.ru/kulturafm_mp3_192kbps": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-vgtrk.cdnvideo.ru/mayakfm_mp3_192kbps": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-vgtrk.cdnvideo.ru/rrzonam_mp3_192kbps": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-vgtrk.cdnvideo.ru/vestifm_mp3_192kbps": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://icecast-zvezda.mediacdn.ru/radio/zvezda/zvezda_128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://icecast.anon.fm/radio": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://jfm1.hostingradio.ru:14536/ijstream.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://kexp.streamguys1.com/kexp160.aac": {
+    "codec": "AAC",
+    "bitrate_kbps": 160,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 160 kbps",
+    "tier": "hq"
+  },
+  "https://knkx-live-a.edge.audiocdn.com/6285_256k": {
+    "codec": "AAC",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 256 kbps",
+    "tier": "hq"
+  },
+  "https://kommersant77.hostingradio.ru:8085/kommersant128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://kpradio.hostingradio.ru:8000/128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://listen7.myradio24.com/alexx333": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "https://listen9.myradio24.com/6262": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://live.synth-radio.ru/live192": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://lofifm.ru/listen/north_lofi_fm/radio.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://maximum.hostingradio.ru/maximum96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://mc-mcgold.hostingradio.ru/mcgold96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://mc-mcsweet.hostingradio.ru/mcsweet96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/CapitalDanceMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/CapitalMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/ChillMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/ClassicFMMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/Heart80sMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media-ssl.musicradio.com/HeartLondonMP3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://media.govoritmoskva.ru:8880/rufm.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 96 kbps",
+    "tier": "std"
+  },
+  "https://nashe1.hostingradio.ru/ultra-256": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://orfeyfm.hostingradio.ru:8034/orfeyfm192.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://pub0101.101.ru/stream/air/aac/64/202": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://pub0101.101.ru/stream/air/aac/64/219": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://pub0201.101.ru/stream/pro/aac/64/144": {
+    "codec": "AAC",
+    "bitrate_kbps": 64,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 64 kbps",
+    "tier": "std"
+  },
+  "https://pub0201.101.ru/stream/trust/mp3/128/24": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://pub0201.101.ru/stream/trust/mp3/128/31": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://pub0201.101.ru:8443/stream/pro/aac/64/391": {
+    "codec": "AAC",
+    "bitrate_kbps": 64,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 64 kbps",
+    "tier": "std"
+  },
+  "https://radio.enigmatic.su:4000/stream": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://radiorecord.hostingradio.ru/197096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/198096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/200096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/201096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/2step96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/afro96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/alltimers96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ambient96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/armin96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/asot96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/beach96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/bighits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/brks96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/cadillac96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/chil96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/chillhouse96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/christmas96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/christmaschill96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/classix96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/club96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/clubshow96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/complextro96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/darkside96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/dc96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/deep96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/deti96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/discofunk96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/djgvozd96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/dream96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/dreampop96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/drumhits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/dub96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/edmhits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/elect96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/eurodance96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/fbass96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/feel96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/fut96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/futurerave96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/gast96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/goa96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/gold96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/gop96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/groovetribal96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/guetta96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/hbass96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/houseclss96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/househits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/hype96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/hypno96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ibiza96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/jackin96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/jungle96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ladywaks96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/latina96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/liquidfunk96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/livedjsets96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/lofi96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/lofihouse96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/martingarrix96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mashup96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mdl96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/melodic96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mf96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mini96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mix96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mmbt96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/mt96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/naft96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/nashashlyki96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/nejtrinobaur96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/neurofunk96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/nudance96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/oliverheldens96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/organic96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/party96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/phonk96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/progr96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ps96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/pump96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rap96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rapclassics96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rave96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/reggae96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rmx96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rock96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rr_main96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rus96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/russiangold96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/russianhits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ruszima96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/rv96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/sd9096.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/skazki96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/summerlounge96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/summerparty96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/symph96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/synth96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/techno96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/technopop96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/techouse96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/tecktonik96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/teo96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/tiesto96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/tm96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/top100edm96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/trancehits96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/trancehouse96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/trap96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/trop96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/tsvetkov96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ukgarage96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/ultra96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/uplift96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/vip96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/workout96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://radiorecord.hostingradio.ru/yo96.aacp": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://replaynewsru.ice.infomaniak.ch/replaynewsru-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://retro80.hostingradio.ru:8025/retro80-128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://rusradio.hostingradio.ru/rusradio128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://secure.live-streams.nl/main": {
+    "codec": "MP3",
+    "bitrate_kbps": 256,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 256 kbps",
+    "tier": "hq"
+  },
+  "https://silverrain.hostingradio.ru/silver128.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://srv02.gpmradio.ru:8443/stream/air/aac/64/99": {
+    "codec": "AAC",
+    "bitrate_kbps": 96,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "AAC 96 kbps",
+    "tier": "std"
+  },
+  "https://stream.drugradio.ru:8020/stream128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://stream.mixadance.fm/mixadance": {
+    "codec": "MP3",
+    "bitrate_kbps": 192,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 192 kbps",
+    "tier": "hq"
+  },
+  "https://stream.nightride.fm/darksynth.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "https://stream.nightride.fm/nightride.mp3": {
+    "codec": "MP3",
+    "bitrate_kbps": 320,
+    "sample_rate": 44100,
+    "channels": 2,
+    "label": "MP3 320 kbps",
+    "tier": "hq"
+  },
+  "https://stream.srg-ssr.ch/m/rsj/mp3_128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://stream.srg-ssr.ch/m/rsp/mp3_128": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  },
+  "https://stream.wqxr.org/wqxr": {
+    "codec": "MP3",
+    "bitrate_kbps": 128,
+    "sample_rate": 48000,
+    "channels": 2,
+    "label": "MP3 128 kbps",
+    "tier": "std"
+  }
+}

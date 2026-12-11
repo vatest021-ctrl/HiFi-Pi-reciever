@@ -1235,7 +1235,8 @@
         if (!q) return true;
         return (
           (s.name || "").toLowerCase().includes(q) ||
-          prettyRadioCat(s.category).toLowerCase().includes(q)
+          prettyRadioCat(s.category).toLowerCase().includes(q) ||
+          (s.quality || "").toLowerCase().includes(q)
         );
       });
       els.radioCountBadge.textContent = String(filtered.length);
@@ -1267,6 +1268,16 @@
         catBadge.className = "badge";
         catBadge.textContent = prettyRadioCat(st.category);
         meta.appendChild(catBadge);
+        if (st.quality) {
+          const qBadge = document.createElement("span");
+          qBadge.className = st.quality_tier === "hq" ? "badge ok" : "badge";
+          qBadge.textContent = st.quality;
+          const srK = st.sample_rate ? `${(st.sample_rate / 1000).toFixed(1).replace(/\.0$/, "")} kHz` : "";
+          qBadge.title = [st.codec, st.bitrate_kbps ? `${st.bitrate_kbps} kbps` : "", srK, st.channels ? `${st.channels} ch` : ""]
+            .filter(Boolean)
+            .join(" · ");
+          meta.appendChild(qBadge);
+        }
         if (Number(st.plays || 0) > 0) {
           const playBadge = document.createElement("span");
           playBadge.className = "badge warn";

@@ -261,6 +261,20 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             fh.write('#EXTM3U\n#EXTINF:-1 group-title="Global",Europa Plus\nhttps://stream.example.com/europa\n')
         with open(os.path.join(radio_dir, "01. Pop", "Record.strm"), "w", encoding="utf-8") as fh:
             fh.write("https://stream.example.com/record\n")
+        with open(os.path.join(radio_dir, rw.RADIO_QUALITY_FILENAME), "w", encoding="utf-8") as fh:
+            json.dump(
+                {
+                    "https://stream.example.com/europa": {
+                        "codec": "MP3",
+                        "bitrate_kbps": 320,
+                        "sample_rate": 44100,
+                        "channels": 2,
+                        "label": "MP3 320 kbps",
+                        "tier": "hq",
+                    }
+                },
+                fh,
+            )
 
         kodi_calls = []
 
@@ -313,16 +327,21 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             self.assertIn("Europa Plus", by_name)
             self.assertIn("Record", by_name)
             self.assertEqual(by_name["Europa Plus"]["category"], "Global")
+            self.assertEqual(by_name["Europa Plus"]["quality"], "MP3 320 kbps")
+            self.assertEqual(by_name["Europa Plus"]["quality_tier"], "hq")
             self.assertEqual(by_name["Record"]["category"], "01. Pop")
 
             repo_radio_dir = os.path.abspath(os.path.join(WEB_DIR, "..", "config", "radio"))
             repo_stations = rw.parse_radio_stations(repo_radio_dir)
-            self.assertGreaterEqual(len(repo_stations), 200)
-            self.assertEqual(len(repo_stations), 221)
+            self.assertGreaterEqual(len(repo_stations), 230)
+            self.assertEqual(len(repo_stations), 234)
             cats = {s["category"] for s in repo_stations}
-            self.assertEqual(len(cats), 11)
+            self.assertEqual(len(cats), 12)
+            self.assertIn("12. Новости и Разговорное", cats)
             rr_count = sum(1 for s in repo_stations if s["category"] == "02. Радио Рекорд")
             self.assertEqual(rr_count, 117)
+            enriched_repo, _ = rw.enrich_radio_stations(repo_stations, stats_path=None, radio_dir=repo_radio_dir)
+            self.assertTrue(all(s["quality"] and s["bitrate_kbps"] > 0 for s in enriched_repo))
 
             code, kodi_res = _http_req(f"{web_url}/api/kodi/rpc", "POST", {"action": "scan_audio"})
             self.assertEqual(code, 200)

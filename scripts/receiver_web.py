@@ -46,6 +46,7 @@ RADIO_STATS_PATH = os.environ.get(
     "HIFI_RADIO_STATS_PATH",
     os.path.expanduser("~/.local/state/hifi-receiver/radio_stats.json"),
 )
+RADIO_QUALITY_FILENAME = ".radio_quality.json"
 FAVORITES_DIR_NAME = "00. Любимые"
 FAVORITES_LIMIT = 20
 _RADIO_STATS_LOCK = threading.Lock()
@@ -471,21 +472,58 @@ def load_radio_stats(stats_path=RADIO_STATS_PATH):
     return {}
 
 
+def load_radio_quality(radio_dir=RADIO_DIR):
+    """Load pre-probed stream quality metadata (.radio_quality.json) keyed by URL."""
+    if not radio_dir:
+        return {}
+    qpath = os.path.join(radio_dir, RADIO_QUALITY_FILENAME)
+    try:
+        with open(qpath, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return data
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        pass
+    return {}
+
+
 def _safe_strm_filename(name):
     cleaned = re.sub(r'[\\/:*?"<>|]+', " ", str(name or "Station")).strip()
     cleaned = re.sub(r"\s+", " ", cleaned)
     return cleaned or "Station"
 
 
-def enrich_radio_stations(stations, stats_path=RADIO_STATS_PATH, fav_limit=FAVORITES_LIMIT):
-    """Attach play counts to stations and compute top-played favorites list."""
+def enrich_radio_stations(
+    stations,
+    stats_path=RADIO_STATS_PATH,
+    radio_dir=RADIO_DIR,
+    fav_limit=FAVORITES_LIMIT,
+):
+    """Attach play counts and audio quality metadata to stations."""
     stats = load_radio_stats(stats_path)
+    quality_map = load_radio_quality(radio_dir)
     enriched = []
     for st in stations:
         item = dict(st)
-        entry = stats.get(item.get("url", ""), {}) if isinstance(stats, dict) else {}
+        url = item.get("url", "")
+        entry = stats.get(url, {}) if isinstance(stats, dict) else {}
         item["plays"] = int(entry.get("plays", 0) or 0)
         item["last_played"] = float(entry.get("last_played", 0.0) or 0.0)
+        q = quality_map.get(url, {}) if isinstance(quality_map, dict) else {}
+        if isinstance(q, dict) and q:
+            item["quality"] = q.get("label") or ""
+            item["quality_tier"] = q.get("tier") or "std"
+            item["codec"] = q.get("codec") or ""
+            item["bitrate_kbps"] = int(q.get("bitrate_kbps") or 0)
+            item["sample_rate"] = int(q.get("sample_rate") or 0)
+            item["channels"] = int(q.get("channels") or 0)
+        else:
+            item["quality"] = ""
+            item["quality_tier"] = "std"
+            item["codec"] = ""
+            item["bitrate_kbps"] = 0
+            item["sample_rate"] = 0
+            item["channels"] = 0
         enriched.append(item)
 
     played = [s for s in enriched if s["plays"] > 0]
@@ -497,7 +535,9 @@ def sync_favorites_folder(stations, stats_path=RADIO_STATS_PATH, radio_dir=RADIO
     """Mirror top-played stations into <radio_dir>/00. Любимые for Kodi."""
     if not radio_dir or not os.path.isdir(radio_dir) or not os.access(radio_dir, os.W_OK):
         return
-    _enriched, favs = enrich_radio_stations(stations, stats_path=stats_path, fav_limit=fav_limit)
+    _enriched, favs = enrich_radio_stations(
+        stations, stats_path=stats_path, radio_dir=radio_dir, fav_limit=fav_limit
+    )
     fav_dir = os.path.join(radio_dir, FAVORITES_DIR_NAME)
     if not favs:
         return
@@ -1297,7 +1337,9 @@ def make_web_handler(
                 return
             if path == "/api/radio":
                 stations = parse_radio_stations(radio_dir)
-                enriched, favorites = enrich_radio_stations(stations, stats_path=radio_stats_path)
+                enriched, favorites = enrich_radio_stations(
+                    stations, stats_path=radio_stats_path, radio_dir=radio_dir
+                )
                 self._send_json(
                     200,
                     {
