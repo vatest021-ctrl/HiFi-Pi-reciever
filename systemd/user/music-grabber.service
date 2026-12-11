@@ -1,0 +1,15 @@
+[Unit]
+Description=HiFi Music Grabber Web UI (YouTube, Spotify, Yandex Music)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Environment="NODE_OPTIONS=--max-old-space-size=128"
+Type=simple
+ExecStart=/home/v/.local/share/music-grabber/venv/bin/python /home/v/.local/share/music-grabber/server.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -167,7 +167,7 @@ def get_display_status(display_bin=DISPLAY_MODE_BIN):
             "hdmi": "unavailable",
             "active_mode": "unavailable",
         }
-    cmds = [[display_bin, "status"]] if os.geteuid() == 0 else [["sudo", "-n", display_bin, "status"], [display_bin, "status"]]
+    cmds = [[display_bin, "status"]] if os.geteuid() == 0 else [[display_bin, "status"], ["sudo", "-n", display_bin, "status"]]
     for cmd in cmds:
         try:
             res = subprocess.run(
@@ -339,16 +339,20 @@ def get_service_logs(service_name, lines=60):
     if not shutil.which("journalctl"):
         return False, "journalctl not available on this host", []
     n_lines = max(10, min(200, int(lines)))
-    res = subprocess.run(
+    cmds = [
+        ["journalctl", f"_SYSTEMD_USER_UNIT={service_name}.service", "-n", str(n_lines), "--no-pager"],
         ["journalctl", "--user", "-u", f"{service_name}.service", "-n", str(n_lines), "--no-pager"],
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        timeout=5,
-    )
-    if res.returncode != 0:
-        return False, res.stderr.strip() or "Failed reading logs", []
-    return True, "ok", res.stdout.splitlines()
+    ]
+    last_err = "Failed reading logs"
+    for cmd in cmds:
+        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5)
+        if res.returncode == 0:
+            lines_out = [ln for ln in res.stdout.splitlines() if ln.strip() and ln.strip() != "-- No entries --"]
+            if lines_out:
+                return True, "ok", lines_out
+        else:
+            last_err = res.stderr.strip() or last_err
+    return True, "ok", []
 
 
 def parse_radio_stations(radio_dir=RADIO_DIR):

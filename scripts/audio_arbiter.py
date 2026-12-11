@@ -1451,6 +1451,7 @@ class AudioArbiter:
             ducked_streams = []
             prev_sink_vol = None
             sid = None
+            sink_was_ducked = False
             with self.lock:
                 self.ducking_active = True
                 snap = self.last_snapshot
@@ -1462,8 +1463,9 @@ class AudioArbiter:
                             ducked_streams.append(n["id"])
                 for nid in ducked_streams:
                     self._wpctl("set-volume", str(nid), f"{duck_vol:.2f}")
-                if not ducked_streams and sid is not None and prev_sink_vol > duck_vol:
+                if not ducked_streams and snap.get("leader") is not None and sid is not None and prev_sink_vol > duck_vol:
                     self._wpctl("set-volume", str(sid), f"{duck_vol:.2f}")
+                    sink_was_ducked = True
                 with self.snapshot_lock:
                     self.last_snapshot["ducking_active"] = True
 
@@ -1479,11 +1481,13 @@ class AudioArbiter:
                 with self.lock:
                     for nid in ducked_streams:
                         self._wpctl("set-volume", str(nid), "1.00")
-                    if not ducked_streams and sid is not None and prev_sink_vol is not None:
+                    if sink_was_ducked and sid is not None and prev_sink_vol is not None:
                         self._wpctl("set-volume", str(sid), f"{prev_sink_vol:.2f}")
+                        self.last_output_info["volume"] = round(prev_sink_vol, 2)
                     self.ducking_active = False
                     with self.snapshot_lock:
                         self.last_snapshot["ducking_active"] = False
+                        self.last_snapshot["output"] = dict(self.last_output_info)
         return self.get_status()
 
     def set_source_enabled(self, source_id, enabled):

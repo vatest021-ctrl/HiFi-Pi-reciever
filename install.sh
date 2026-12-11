@@ -115,9 +115,14 @@ install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
 mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
 if [[ -d /mnt/nvme ]]; then
-  mkdir -p /mnt/nvme/tts-cache
-  chown "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache
+  mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Radio
+  cp -n "${SCRIPT_DIR}/config/radio/"*.strm /mnt/nvme/Radio/ 2>/dev/null || true
+  chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Radio
 fi
+mkdir -p "${AUDIO_HOME}/.local/share/music-grabber"
+cp "${SCRIPT_DIR}/music-grabber/server.py" "${AUDIO_HOME}/.local/share/music-grabber/server.py"
+cp "${SCRIPT_DIR}/music-grabber/downloader.py" "${AUDIO_HOME}/.local/share/music-grabber/downloader.py"
+chown -R "${AUDIO_USER}:${AUDIO_USER}" "${AUDIO_HOME}/.local/share/music-grabber"
 install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
 install -m 0644 "${SCRIPT_DIR}/web/now-playing.html" /usr/local/share/hifi-receiver/web/now-playing.html
 install -m 0644 "${SCRIPT_DIR}/config/smarthome/config.example.json" /etc/hifi-receiver/smarthome.example.json
@@ -153,8 +158,10 @@ cp "${SCRIPT_DIR}/config/wireplumber/50-hifi-receiver.conf" \
 mkdir -p "${AUDIO_HOME}/.config/go-librespot"
 cp "${SCRIPT_DIR}/config/go-librespot/config.yml" "${AUDIO_HOME}/.config/go-librespot/config.yml"
 
-mkdir -p "${AUDIO_HOME}/.config/systemd/user"
+mkdir -p "${AUDIO_HOME}/.config/systemd/user/music-grabber.service.d"
 cp "${SCRIPT_DIR}/systemd/user/"*.service "${AUDIO_HOME}/.config/systemd/user/"
+cp "${SCRIPT_DIR}/systemd/user/music-grabber.service.d/low-priority.conf" \
+  "${AUDIO_HOME}/.config/systemd/user/music-grabber.service.d/low-priority.conf"
 chown -R "${AUDIO_USER}:${AUDIO_USER}" "${AUDIO_HOME}/.config"
 
 echo "[6/7] Calibrating Analog RK809 ALSA mixer..."
@@ -179,8 +186,8 @@ sudo -u "${AUDIO_USER}" \
     systemctl --user daemon-reload
     systemctl --user restart pipewire pipewire-pulse wireplumber
     sleep 2
-    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service
-    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service
+    systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service
+    systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service
   '
 
 echo "Installation complete."
