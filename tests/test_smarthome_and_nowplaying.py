@@ -940,6 +940,63 @@ class SmartHomeAndNowPlayingTests(unittest.TestCase):
             grab_srv.shutdown()
             grab_srv.server_close()
 
+    def test_headless_board_player_fallback_when_kodi_offline(self):
+        music_dir = os.path.join(self.tmpdir.name, "nvme_music")
+        os.makedirs(os.path.join(music_dir, "Album"), exist_ok=True)
+        track1 = os.path.join(music_dir, "Album", "01.flac")
+        with open(track1, "wb") as fh:
+            fh.write(b"fLaC\x00\x00")
+
+        class FakeBoardPlayer:
+            def __init__(self):
+                self.played = []
+                self.controls = []
+
+            def play_item(self, target, mode="replace"):
+                self.played.append((target, mode))
+                return 1
+
+            def control(self, action):
+                self.controls.append(action)
+                return True
+
+        fake_player = FakeBoardPlayer()
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            kodi_url="http://127.0.0.1:9/jsonrpc",
+            music_dir=music_dir,
+            board_player=fake_player,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, res_file = _http_req(f"{web_url}/api/files/play", "POST", {"path": "Album/01.flac", "mode": "replace"})
+            self.assertEqual(code, 200)
+            self.assertEqual(res_file["backend"], "vlc")
+            self.assertEqual(fake_player.played[-1], (os.path.realpath(track1), "replace"))
+
+            code, res_rad = _http_req(f"{web_url}/api/radio/play", "POST", {"url": "https://stream.example.com/live", "name": "Live"})
+            self.assertEqual(code, 200)
+            self.assertEqual(res_rad["backend"], "vlc")
+            self.assertEqual(fake_player.played[-1], ("https://stream.example.com/live", "replace"))
+
+            code, res_ctrl = _http_req(f"{web_url}/api/kodi/rpc", "POST", {"action": "play_pause"})
+            self.assertEqual(code, 200)
+            self.assertEqual(res_ctrl["backend"], "vlc")
+            self.assertEqual(fake_player.controls, ["play_pause"])
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

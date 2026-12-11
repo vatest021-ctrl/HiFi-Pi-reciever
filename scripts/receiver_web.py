@@ -15,6 +15,7 @@ import logging
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -1264,6 +1265,122 @@ def apply_eq_settings(
     return cur
 
 
+class HeadlessBoardPlayer:
+    """Fallback local audio player (cvlc over PipeWire) when Kodi is not running."""
+
+    def __init__(self, sock_path=None, popen_fn=subprocess.Popen):
+        if sock_path is None:
+            runtime_dir = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+            sock_path = os.path.join(runtime_dir, "hifi-vlc.sock")
+        self.sock_path = sock_path
+        self.popen_fn = popen_fn
+        self._proc = None
+        self._lock = threading.Lock()
+
+    def is_running(self):
+        with self._lock:
+            return self._proc is not None and self._proc.poll() is None and os.path.exists(self.sock_path)
+
+    def _ensure_started(self):
+        if self._proc is not None and self._proc.poll() is None and os.path.exists(self.sock_path):
+            return
+        if self.popen_fn is subprocess.Popen and not shutil.which("cvlc"):
+            raise RuntimeError("cvlc not installed for headless playback")
+        if os.path.exists(self.sock_path):
+            try:
+                os.unlink(self.sock_path)
+            except OSError:
+                pass
+        env = os.environ.copy()
+        if hasattr(os, "getuid"):
+            env.setdefault("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        self._proc = self.popen_fn(
+            [
+                "cvlc",
+                "-I",
+                "dummy",
+                "--extraintf",
+                "oldrc:dbus",
+                "--rc-unix",
+                self.sock_path,
+                "--rc-fake-tty",
+                "--no-video",
+                "--aout=pulse",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env=env,
+        )
+        for _ in range(30):
+            if os.path.exists(self.sock_path):
+                return
+            if self._proc.poll() is not None:
+                raise RuntimeError(f"cvlc exited with code {self._proc.returncode}")
+            time.sleep(0.1)
+        raise RuntimeError("Timed out waiting for headless player socket")
+
+    def _send_commands(self, commands):
+        payload = "".join(f"{cmd}\n" for cmd in commands).encode("utf-8")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+            sock.settimeout(2.0)
+            sock.connect(self.sock_path)
+            sock.sendall(payload)
+
+    def _expand_target(self, target):
+        if os.path.isdir(target):
+            items = []
+            for root_dir, dirs, files in os.walk(target):
+                dirs.sort(key=str.lower)
+                for fn in sorted(files, key=str.lower):
+                    if fn.startswith("."):
+                        continue
+                    ext = os.path.splitext(fn)[1].lower()
+                    if ext in STREAMABLE_AUDIO_EXTS:
+                        items.append(os.path.join(root_dir, fn))
+            return items
+        return [target]
+
+    def play_item(self, target, mode="replace"):
+        items = self._expand_target(target)
+        if not items:
+            raise ValueError("No playable audio files found")
+        with self._lock:
+            self._ensure_started()
+            cmds = []
+            if mode == "replace":
+                cmds.append("clear")
+                cmds.append(f"add {items[0]}")
+                for extra in items[1:]:
+                    cmds.append(f"enqueue {extra}")
+            else:
+                for it in items:
+                    cmds.append(f"enqueue {it}")
+            self._send_commands(cmds)
+        return len(items)
+
+    def control(self, action):
+        act_map = {
+            "play_pause": ["pause"],
+            "stop": ["stop", "clear"],
+            "next": ["next"],
+            "right": ["next"],
+            "previous": ["prev"],
+            "left": ["prev"],
+            "vol_up": ["volup 1"],
+            "up": ["volup 1"],
+            "vol_down": ["voldown 1"],
+            "down": ["voldown 1"],
+        }
+        cmds = act_map.get(action)
+        if not cmds:
+            return False
+        with self._lock:
+            if not (self._proc is not None and self._proc.poll() is None and os.path.exists(self.sock_path)):
+                return False
+            self._send_commands(cmds)
+            return True
+
+
 def make_web_handler(
     arbiter_url=ARBITER_API_URL,
     smarthome_url=SMARTHOME_API_URL,
@@ -1278,8 +1395,10 @@ def make_web_handler(
     radio_stats_path=RADIO_STATS_PATH,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
+    board_player=None,
 ):
     resolved_dir = web_dir or resolve_web_dir()
+    local_player = board_player or HeadlessBoardPlayer(popen_fn=popen_fn)
 
     class ReceiverWebHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -1773,9 +1892,12 @@ def make_web_handler(
                 method, params = KODI_ACTION_MAP[action]
                 try:
                     res = kodi_rpc_call(method, params=params, kodi_url=kodi_url)
-                    self._send_json(200, {"ok": True, "result": res.get("result")})
+                    self._send_json(200, {"ok": True, "result": res.get("result"), "backend": "kodi"})
                 except Exception as exc:
-                    self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
+                    if local_player.control(action):
+                        self._send_json(200, {"ok": True, "result": "OK", "backend": "vlc"})
+                    else:
+                        self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
                 return
 
             if path == "/api/radio/play":
@@ -1788,17 +1910,26 @@ def make_web_handler(
                     self._send_json(400, {"ok": False, "error": "Invalid radio URL"})
                     return
                 forward_arbiter("/sources/select", "POST", {"source": "kodi"}, arbiter_url=arbiter_url, timeout=3.0)
+                backend = "kodi"
+                result_val = None
                 try:
                     res = kodi_rpc_call("Player.Open", {"item": {"file": url}}, kodi_url=kodi_url)
-                    record_radio_play(
-                        url,
-                        name=str(body.get("name", "")).strip(),
-                        stats_path=radio_stats_path,
-                        radio_dir=radio_dir,
-                    )
-                    self._send_json(200, {"ok": True, "result": res.get("result")})
+                    result_val = res.get("result")
                 except Exception as exc:
-                    self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
+                    try:
+                        local_player.play_item(url, mode="replace")
+                        backend = "vlc"
+                        result_val = "OK"
+                    except Exception as vlc_exc:
+                        self._send_json(502, {"ok": False, "error": f"Player error: {vlc_exc} (Kodi: {exc})"})
+                        return
+                record_radio_play(
+                    url,
+                    name=str(body.get("name", "")).strip(),
+                    stats_path=radio_stats_path,
+                    radio_dir=radio_dir,
+                )
+                self._send_json(200, {"ok": True, "result": result_val, "backend": backend})
                 return
 
             if path == "/api/files/play":
@@ -1825,9 +1956,13 @@ def make_web_handler(
                     params = {"playlistid": 0, "item": item}
                 try:
                     res = kodi_rpc_call(method, params=params, kodi_url=kodi_url)
-                    self._send_json(200, {"ok": True, "result": res.get("result"), "mode": mode})
+                    self._send_json(200, {"ok": True, "result": res.get("result"), "mode": mode, "backend": "kodi"})
                 except Exception as exc:
-                    self._send_json(502, {"ok": False, "error": f"Kodi RPC error: {exc}"})
+                    try:
+                        count = local_player.play_item(full_path, mode=mode)
+                        self._send_json(200, {"ok": True, "result": "OK", "mode": mode, "backend": "vlc", "count": count})
+                    except Exception as vlc_exc:
+                        self._send_json(502, {"ok": False, "error": f"Player error: {vlc_exc} (Kodi: {exc})"})
                 return
 
             if path == "/api/eq":
@@ -1878,6 +2013,7 @@ def create_server(
     radio_stats_path=RADIO_STATS_PATH,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
+    board_player=None,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -1893,6 +2029,7 @@ def create_server(
         radio_stats_path=radio_stats_path,
         monitor_source=monitor_source,
         popen_fn=popen_fn,
+        board_player=board_player,
     )
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True

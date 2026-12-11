@@ -465,7 +465,7 @@ class AudioArbiter:
             return "spotify"
         if "gmediarender" in app_low or "gmediarender" in bin_low:
             return "dlna"
-        if "kodi" in app_low or "kodi" in bin_low:
+        if "kodi" in app_low or "kodi" in bin_low or "vlc" in app_low or "vlc" in bin_low:
             return "kodi"
         if props.get("pulse.server.type") == "tcp":
             host = props.get("application.process.host") or "remote"
@@ -675,7 +675,7 @@ class AudioArbiter:
                 res = http_json(
                     KODI_RPC_URL,
                     {"jsonrpc": "2.0", "method": "Player.GetActivePlayers", "id": 1},
-                    timeout=1.5,
+                    timeout=1.0,
                 )
                 for p in res.get("result", []):
                     pid = p.get("playerid")
@@ -690,8 +690,15 @@ class AudioArbiter:
                             },
                             timeout=1.5,
                         )
+                return
             except Exception:
                 pass
+            mp, _props = self._get_vlc_mpris()
+            if mp is not None:
+                try:
+                    mp.Pause()
+                except Exception:
+                    pass
 
     def _disconnect_bt_device(self, dev_path):
         if self.sys_bus is None:
@@ -903,6 +910,67 @@ class AudioArbiter:
             "position_ms": _parse_hhmmss_ms(pos_m.group(1) if pos_m else ""),
         }
 
+    def _get_vlc_mpris(self):
+        if self.sess_bus is None:
+            return None, None
+        try:
+            names = self.sess_bus.list_names()
+            dest = next(
+                (n for n in names if n == "org.mpris.MediaPlayer2.vlc" or n.startswith("org.mpris.MediaPlayer2.vlc.")),
+                None,
+            )
+            if not dest:
+                return None, None
+            obj = self.sess_bus.get_object(dest, "/org/mpris/MediaPlayer2")
+            return (
+                dbus.Interface(obj, "org.mpris.MediaPlayer2.Player"),
+                dbus.Interface(obj, "org.freedesktop.DBus.Properties"),
+            )
+        except Exception:
+            return None, None
+
+    def _get_vlc_now_playing(self):
+        _mp, props = self._get_vlc_mpris()
+        if props is None:
+            return {}
+        try:
+            pb = str(props.Get("org.mpris.MediaPlayer2.Player", "PlaybackStatus") or "")
+            if pb.lower() == "stopped":
+                return {}
+            meta = props.Get("org.mpris.MediaPlayer2.Player", "Metadata") or {}
+            title = str(meta.get("xesam:title") or meta.get("vlc:nowplaying") or "")
+            artist_val = meta.get("xesam:artist") or []
+            artist = ", ".join(str(a) for a in artist_val) if isinstance(artist_val, (list, tuple)) else str(artist_val)
+            file_url = str(meta.get("xesam:url") or "")
+            if not title and file_url:
+                base = os.path.basename(urllib.parse.unquote(urllib.parse.urlparse(file_url).path))
+                title = os.path.splitext(base)[0] if base else file_url
+            if file_url.startswith(("http://", "https://")) and not artist:
+                for sep in (" — ", " – ", " - "):
+                    if sep in title:
+                        left, right = title.split(sep, 1)
+                        if left.strip() and right.strip():
+                            artist, title = left.strip(), right.strip()
+                            break
+            pos_us = 0
+            try:
+                pos_us = int(props.Get("org.mpris.MediaPlayer2.Player", "Position") or 0)
+            except Exception:
+                pass
+            dur_us = int(meta.get("mpris:length") or 0)
+            return {
+                "title": title,
+                "artist": artist,
+                "album": str(meta.get("xesam:album") or ""),
+                "art_url": str(meta.get("mpris:artUrl") or ""),
+                "stream_url": file_url if file_url.startswith(("http://", "https://")) else "",
+                "duration_ms": dur_us // 1000 if dur_us > 0 else 0,
+                "position_ms": pos_us // 1000 if pos_us > 0 else 0,
+                "playing": pb.lower() == "playing",
+            }
+        except Exception:
+            return {}
+
     def _get_kodi_now_playing(self):
         try:
             players_res = http_json(
@@ -975,7 +1043,7 @@ class AudioArbiter:
                 "playing": int(props.get("speed", 1) or 0) != 0,
             }
         except Exception:
-            return {}
+            return self._get_vlc_now_playing()
 
     def _collect_now_playing(self, streams, bt_devices, bt_players, sp_status, dlna_state, ap_active):
         src = self.leader
@@ -1105,36 +1173,52 @@ class AudioArbiter:
                 self._dlna_soap(act)
                 return True
         elif canon == "kodi":
-            res = http_json(
-                KODI_RPC_URL,
-                {"jsonrpc": "2.0", "method": "Player.GetActivePlayers", "id": 1},
-                timeout=1.5,
-            )
-            for p in res.get("result", []):
-                pid = p.get("playerid")
-                if pid is None:
-                    continue
-                if action in ("play_pause", "pause"):
-                    params = {"playerid": pid}
-                    if action == "pause":
-                        params["play"] = False
-                    http_json(
-                        KODI_RPC_URL,
-                        {"jsonrpc": "2.0", "method": "Player.PlayPause", "params": params, "id": 2},
-                        timeout=1.5,
-                    )
-                    return True
-                if action in ("next", "previous"):
-                    http_json(
-                        KODI_RPC_URL,
-                        {
-                            "jsonrpc": "2.0",
-                            "method": "Player.GoTo",
-                            "params": {"playerid": pid, "to": action},
-                            "id": 2,
-                        },
-                        timeout=1.5,
-                    )
+            try:
+                res = http_json(
+                    KODI_RPC_URL,
+                    {"jsonrpc": "2.0", "method": "Player.GetActivePlayers", "id": 1},
+                    timeout=1.0,
+                )
+                for p in res.get("result", []):
+                    pid = p.get("playerid")
+                    if pid is None:
+                        continue
+                    if action in ("play_pause", "pause"):
+                        params = {"playerid": pid}
+                        if action == "pause":
+                            params["play"] = False
+                        http_json(
+                            KODI_RPC_URL,
+                            {"jsonrpc": "2.0", "method": "Player.PlayPause", "params": params, "id": 2},
+                            timeout=1.5,
+                        )
+                        return True
+                    if action in ("next", "previous"):
+                        http_json(
+                            KODI_RPC_URL,
+                            {
+                                "jsonrpc": "2.0",
+                                "method": "Player.GoTo",
+                                "params": {"playerid": pid, "to": action},
+                                "id": 2,
+                            },
+                            timeout=1.5,
+                        )
+                        return True
+                return False
+            except Exception:
+                mp, _props = self._get_vlc_mpris()
+                if mp is None:
+                    return False
+                fn_map = {
+                    "play_pause": mp.PlayPause,
+                    "pause": mp.Pause,
+                    "next": mp.Next,
+                    "previous": mp.Previous,
+                }
+                fn = fn_map.get(action)
+                if fn:
+                    fn()
                     return True
         return False
 
