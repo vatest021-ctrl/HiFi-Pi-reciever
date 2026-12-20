@@ -16,6 +16,7 @@ from downloader import (
     query_throttle_state,
     save_config,
     trigger_kodi_scan,
+    trigger_library_scans,
 )
 
 MANAGER = DownloadManager()
@@ -142,7 +143,7 @@ HTML_PAGE = r"""<!doctype html>
     </div>
     <div class="row">
       <button onclick="enqueue()">Скачать на NVMe</button>
-      <button class="sec" onclick="scanKodi()">Обновить библиотеку Kodi</button>
+      <button class="sec" onclick="scanKodi()">Обновить Kodi + Navidrome</button>
     </div>
     <div class="msg" id="actionMsg"></div>
   </div>
@@ -542,8 +543,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/api/kodi-scan":
-            ok = trigger_kodi_scan()
-            self._send_json({"ok": ok})
+            res = trigger_library_scans()
+            self._send_json({"ok": bool(res.get("kodi") or res.get("navidrome")), **res})
             return
 
         self._send_json({"ok": False, "error": "Not found"}, 404)

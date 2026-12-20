@@ -122,6 +122,7 @@ install -m 0755 "${SCRIPT_DIR}/scripts/smarthome_bridge.py" /usr/local/bin/smart
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_backup.py" /usr/local/bin/hifi_backup.py
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_watchdog.py" /usr/local/bin/hifi_watchdog.py
+install -m 0755 "${SCRIPT_DIR}/scripts/check_media_health.py" /usr/local/bin/check_media_health.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
 mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
 if [[ -d /mnt/nvme ]]; then

@@ -111,6 +111,42 @@ def detect_source(url: str) -> str:
     return "youtube"
 
 
+def trigger_navidrome_scan() -> bool:
+    nd_bin = Path("/usr/local/bin/navidrome")
+    nd_data = Path(os.environ.get("HIFI_NAVIDROME_DATA", "/mnt/nvme/.navidrome"))
+    if not (nd_bin.is_file() and os.access(nd_bin, os.X_OK) and nd_data.is_dir()):
+        return False
+    cmd = [
+        str(nd_bin),
+        "scan",
+        "--musicfolder",
+        str(MUSIC_ROOT),
+        "--datafolder",
+        str(nd_data),
+        "--cachefolder",
+        str(nd_data / "cache"),
+        "--nobanner",
+    ]
+    if os.path.exists("/usr/bin/nice"):
+        cmd = ["/usr/bin/nice", "-n", "15"] + cmd
+    try:
+        subprocess.Popen(
+            cmd,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def trigger_library_scans() -> Dict[str, bool]:
+    return {
+        "kodi": trigger_kodi_scan(),
+        "navidrome": trigger_navidrome_scan(),
+    }
+
+
 def trigger_kodi_scan() -> bool:
     try:
         req = urllib.request.Request(
@@ -473,8 +509,8 @@ class DownloadManager:
                         file_path=file_path,
                         error="",
                     )
-                job.log("Готово. Запускаю обновление библиотеки Kodi...")
-                trigger_kodi_scan()
+                job.log("Готово. Запускаю обновление медиатеки Kodi и Navidrome...")
+                trigger_library_scans()
             except Exception as exc:
                 with job._log_lock:
                     job.active_tracks.clear()

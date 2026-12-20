@@ -18,6 +18,7 @@ sys.path.insert(0, SCRIPTS_DIR)
 sys.path.insert(0, TESTS_DIR)
 
 import audio_arbiter as aa  # noqa: E402
+import check_media_health as cmh  # noqa: E402
 import hifi_backup as hb  # noqa: E402
 import hifi_watchdog as hw  # noqa: E402
 import receiver_web as rw  # noqa: E402
@@ -160,6 +161,36 @@ class ReliabilityTests(unittest.TestCase):
             web_srv.server_close()
             arb_srv.shutdown()
             arb_srv.server_close()
+
+    def test_media_health_quarantine_and_requeue(self):
+        music_root = self.root / "Music"
+        (music_root / "YM").mkdir(parents=True)
+        good_file = music_root / "YM" / "Artist - Good Song.mp3"
+        bad_file = music_root / "YM" / "Artist - Broken Song.m4a"
+        good_file.write_bytes(b"G" * 2048)
+        bad_file.write_bytes(b"bad")
+        q_dir = self.root / "quarantine"
+        requeued = []
+
+        def fake_probe(p):
+            return (False, "invalid file") if p == bad_file else (True, "ok")
+
+        res = cmh.scan_music_library(
+            music_root=music_root,
+            quarantine=True,
+            quarantine_dir=q_dir,
+            requeue=True,
+            probe_fn=fake_probe,
+            requeue_fn=lambda q, _u: requeued.append(q) or True,
+            workers=1,
+        )
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["total"], 2)
+        self.assertEqual(res["broken_count"], 1)
+        self.assertTrue(good_file.exists())
+        self.assertFalse(bad_file.exists())
+        self.assertTrue((q_dir / "YM" / "Artist - Broken Song.m4a").exists())
+        self.assertEqual(requeued, ["Artist - Broken Song"])
 
 
 if __name__ == "__main__":
