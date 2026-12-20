@@ -720,6 +720,16 @@
         </div>
       </div>
 
+      <div class="card" id="reliabilityCard">
+        <div class="card-title">
+          <span>Надёжность и Бэкапы <span id="healthStatusBadge" class="badge">Ожидание</span></span>
+          <button id="runBackupBtn" class="btn sm primary" type="button">Создать бэкап сейчас</button>
+        </div>
+        <div id="healthMeta" class="sub">Watchdog проверяет сервисы, NVMe, температуру и RAM каждые 2 минуты</div>
+        <div id="healthAlerts" class="list"></div>
+        <div id="backupsList" class="list"></div>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <span>Сервисы и журналы</span>
@@ -807,6 +817,11 @@
       saveTtsPresetBtn: document.getElementById("saveTtsPresetBtn"),
       chimeBtn: document.getElementById("chimeBtn"),
       metricsGrid: document.getElementById("metricsGrid"),
+      healthStatusBadge: document.getElementById("healthStatusBadge"),
+      healthMeta: document.getElementById("healthMeta"),
+      healthAlerts: document.getElementById("healthAlerts"),
+      backupsList: document.getElementById("backupsList"),
+      runBackupBtn: document.getElementById("runBackupBtn"),
       servicesList: document.getElementById("servicesList"),
       refreshSysBtn: document.getElementById("refreshSysBtn"),
       logContainer: document.getElementById("logContainer"),
@@ -1833,8 +1848,80 @@
           row.appendChild(actions);
           els.servicesList.appendChild(row);
         }
+
+        // Watchdog health & backups
+        const hl = data.health;
+        els.healthAlerts.replaceChildren();
+        if (!hl) {
+          els.healthStatusBadge.textContent = "Нет отчёта";
+          els.healthStatusBadge.className = "badge";
+          els.healthMeta.textContent = "Отчёт watchdog появится после первого запуска hifi-watchdog.timer";
+        } else {
+          if (hl.status === "ok") {
+            els.healthStatusBadge.textContent = "Всё в норме";
+            els.healthStatusBadge.className = "badge ok";
+          } else if (hl.status === "warn") {
+            els.healthStatusBadge.textContent = `Внимание (${(hl.alerts || []).length})`;
+            els.healthStatusBadge.className = "badge warn";
+          } else {
+            els.healthStatusBadge.textContent = `Ошибка (${(hl.alerts || []).length})`;
+            els.healthStatusBadge.className = "badge off";
+          }
+          els.healthMeta.textContent = `Последняя проверка: ${hl.checked_time || "—"} · Telegram: ${hl.telegram_configured ? "настроен" : "выкл"}`;
+          for (const al of hl.alerts || []) {
+            const box = document.createElement("div");
+            box.className = "item";
+            const main = document.createElement("div");
+            main.className = "item-main";
+            const title = document.createElement("div");
+            title.className = "item-title";
+            title.textContent = al.message || al.key;
+            main.appendChild(title);
+            const b = document.createElement("span");
+            b.className = al.level === "error" ? "badge off" : "badge warn";
+            b.textContent = al.level === "error" ? "Критично" : "Внимание";
+            box.appendChild(main);
+            box.appendChild(b);
+            els.healthAlerts.appendChild(box);
+          }
+        }
+
+        const bkp = data.backups || [];
+        els.backupsList.replaceChildren();
+        if (bkp.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = "Бэкапов пока нет (/mnt/nvme/.backups)";
+          els.backupsList.appendChild(empty);
+        } else {
+          for (const bk of bkp.slice(0, 6)) {
+            const row = document.createElement("div");
+            row.className = "item";
+            const main = document.createElement("div");
+            main.className = "item-main";
+            const title = document.createElement("div");
+            title.className = "item-title";
+            title.textContent = `🗂 ${bk.name}`;
+            const meta = document.createElement("div");
+            meta.className = "item-meta";
+            meta.textContent = `${bk.size_mb} МБ`;
+            main.appendChild(title);
+            main.appendChild(meta);
+            row.appendChild(main);
+            els.backupsList.appendChild(row);
+          }
+        }
       } catch (err) { showToast(`Система: ${err.message}`); }
     }
+    els.runBackupBtn.addEventListener("click", async () => {
+      els.runBackupBtn.disabled = true;
+      try {
+        const r = await api("/api/backup/run", "POST", {});
+        showToast(`Бэкап создан: ${r.backup.name} (${r.backup.size_mb} МБ)`);
+        loadSystem();
+      } catch (err) { showToast(`Бэкап: ${err.message}`); }
+      finally { els.runBackupBtn.disabled = false; }
+    });
     els.refreshSysBtn.addEventListener("click", loadSystem);
     els.closeLogBtn.addEventListener("click", () => els.logContainer.classList.add("hidden"));
 

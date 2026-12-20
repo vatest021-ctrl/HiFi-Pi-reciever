@@ -1,0 +1,7 @@
+[Unit]
+Description=HiFi-Receiver Health Watchdog (services, NVMe, CPU temp, RAM)
+
+[Service]
+Type=oneshot
+Nice=10
+ExecStart=/usr/bin/python3 /usr/local/bin/hifi_watchdog.py

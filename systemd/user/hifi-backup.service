@@ -1,0 +1,8 @@
+[Unit]
+Description=HiFi-Receiver Daily Rotated Backup (configs, state, Navidrome DB)
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+ExecStart=/usr/bin/python3 /usr/local/bin/hifi_backup.py --keep 14

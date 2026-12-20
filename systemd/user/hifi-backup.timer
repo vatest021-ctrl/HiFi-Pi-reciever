@@ -1,0 +1,10 @@
+[Unit]
+Description=Run HiFi-Receiver backup daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

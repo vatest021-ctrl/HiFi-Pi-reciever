@@ -49,6 +49,14 @@ RADIO_STATS_PATH = os.environ.get(
     "HIFI_RADIO_STATS_PATH",
     os.path.expanduser("~/.local/state/hifi-receiver/radio_stats.json"),
 )
+HEALTH_STATE_PATH = os.environ.get(
+    "HIFI_HEALTH_PATH",
+    os.path.expanduser("~/.local/state/hifi-receiver/health.json"),
+)
+BACKUP_DIR = os.environ.get(
+    "HIFI_BACKUP_DIR",
+    "/mnt/nvme/.backups" if os.path.isdir("/mnt/nvme") else os.path.expanduser("~/.local/state/hifi-receiver/backups"),
+)
 RADIO_QUALITY_FILENAME = ".radio_quality.json"
 FAVORITES_DIR_NAME = "00. Любимые"
 FAVORITES_LIMIT = 20
@@ -86,6 +94,45 @@ try:
 except ImportError:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from qr_svg import render_qr_svg
+try:
+    import hifi_backup as hb_mod
+except ImportError:
+    hb_mod = None
+
+
+def load_health_state(health_path=HEALTH_STATE_PATH):
+    if not health_path or not os.path.isfile(health_path):
+        return None
+    try:
+        with open(health_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def get_backups_list(backup_dir=BACKUP_DIR, limit=10):
+    if hb_mod is not None:
+        return hb_mod.list_backups(backup_dir=backup_dir, limit=limit)
+    if not backup_dir or not os.path.isdir(backup_dir):
+        return []
+    out = []
+    for fn in sorted(os.listdir(backup_dir), reverse=True):
+        if fn.startswith("hifi-backup-") and fn.endswith(".tar.gz"):
+            fp = os.path.join(backup_dir, fn)
+            if os.path.isfile(fp):
+                st = os.stat(fp)
+                out.append(
+                    {
+                        "name": fn,
+                        "size_mb": round(st.st_size / (1024 * 1024), 2),
+                        "size_bytes": st.st_size,
+                        "mtime": int(st.st_mtime),
+                    }
+                )
+        if len(out) >= limit:
+            break
+    return out
 ALLOWED_USER_SERVICES = (
     "audio-arbiter",
     "receiver-web",
@@ -1393,6 +1440,8 @@ def make_web_handler(
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
+    health_path=HEALTH_STATE_PATH,
+    backup_dir=BACKUP_DIR,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
     board_player=None,
@@ -1736,6 +1785,8 @@ def make_web_handler(
                         "ok": True,
                         "system": collect_system_metrics(),
                         "services": get_services_status(),
+                        "health": load_health_state(health_path),
+                        "backups": get_backups_list(backup_dir),
                     },
                 )
                 return
@@ -1875,6 +1926,21 @@ def make_web_handler(
                 self._send_json(code, resp)
                 return
 
+            if path == "/api/backup/run":
+                if hb_mod is None:
+                    self._send_json(503, {"ok": False, "error": "Backup module not available"})
+                    return
+                try:
+                    keep = max(1, min(60, int(body.get("keep", 14) or 14)))
+                    b_res = hb_mod.create_backup(backup_dir=backup_dir, keep=keep)
+                    self._send_json(
+                        200,
+                        {"ok": True, "backup": b_res, "backups": get_backups_list(backup_dir)},
+                    )
+                except Exception as exc:
+                    self._send_json(500, {"ok": False, "error": str(exc)})
+                return
+
             if path == "/api/services/restart":
                 svc = str(body.get("service", "")).strip()
                 ok, msg = restart_user_service(svc)
@@ -2011,6 +2077,8 @@ def create_server(
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
+    health_path=HEALTH_STATE_PATH,
+    backup_dir=BACKUP_DIR,
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
     board_player=None,
@@ -2027,6 +2095,8 @@ def create_server(
         eq_prefs_path=eq_prefs_path,
         eq_conf_path=eq_conf_path,
         radio_stats_path=radio_stats_path,
+        health_path=health_path,
+        backup_dir=backup_dir,
         monitor_source=monitor_source,
         popen_fn=popen_fn,
         board_player=board_player,
