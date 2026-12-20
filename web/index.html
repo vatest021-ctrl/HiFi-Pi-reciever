@@ -586,6 +586,17 @@
         </div>
       </div>
 
+      <div class="card hidden" id="grabberProgressCard">
+        <div class="card-title">
+          <span id="grabberProgressTitle">Загрузка музыки</span>
+          <span id="grabberProgressPct" class="badge live">0%</span>
+        </div>
+        <div style="height:8px; border-radius:999px; background:rgba(148,163,184,0.2); overflow:hidden;">
+          <div id="grabberProgressBar" style="height:100%; width:0%; background:var(--accent); transition:width 0.3s ease;"></div>
+        </div>
+        <div id="grabberProgressMeta" class="sub"></div>
+      </div>
+
       <div class="card" id="wishlistCard">
         <div class="card-title">
           <span>Автопоиск и скачивание <span id="wishlistCountBadge" class="badge">0</span></span>
@@ -655,6 +666,25 @@
           <input id="nightEndInput" class="input-time" type="time" value="08:00" />
           <button id="saveNightScheduleBtn" class="btn sm primary" type="button">Сохранить время</button>
         </div>
+      </div>
+
+      <div class="card" id="sleepTimerCard">
+        <div class="card-title">
+          <span>Таймер сна</span>
+          <span id="sleepTimerBadge" class="badge">Выключен</span>
+        </div>
+        <div class="sub">Остановит музыку, освободит канал и при включённой опции выключит усилитель через SmartLife/MQTT</div>
+        <div class="row-actions" style="flex-wrap:wrap;">
+          <button class="btn sm js-sleep-btn" data-min="15" type="button">15 мин</button>
+          <button class="btn sm js-sleep-btn" data-min="30" type="button">30 мин</button>
+          <button class="btn sm js-sleep-btn" data-min="60" type="button">60 мин</button>
+          <button class="btn sm js-sleep-btn" data-min="90" type="button">90 мин</button>
+          <button id="sleepCancelBtn" class="btn sm danger hidden" type="button">Отменить</button>
+        </div>
+        <label style="display:flex; align-items:center; gap:8px; font-size:0.86rem; color:var(--muted);">
+          <input id="sleepOffAmpToggle" type="checkbox" checked />
+          Выключать усилитель по истечении таймера
+        </label>
       </div>
 
       <div class="card">
@@ -863,6 +893,14 @@
       wishlistQueryInput: document.getElementById("wishlistQueryInput"),
       addWishlistBtn: document.getElementById("addWishlistBtn"),
       wishlistList: document.getElementById("wishlistList"),
+      grabberProgressCard: document.getElementById("grabberProgressCard"),
+      grabberProgressTitle: document.getElementById("grabberProgressTitle"),
+      grabberProgressPct: document.getElementById("grabberProgressPct"),
+      grabberProgressBar: document.getElementById("grabberProgressBar"),
+      grabberProgressMeta: document.getElementById("grabberProgressMeta"),
+      sleepTimerBadge: document.getElementById("sleepTimerBadge"),
+      sleepCancelBtn: document.getElementById("sleepCancelBtn"),
+      sleepOffAmpToggle: document.getElementById("sleepOffAmpToggle"),
       webAudio: document.getElementById("webAudio"),
       toast: document.getElementById("toast"),
     };
@@ -2312,9 +2350,85 @@
     });
     els.reloadWishlistBtn.addEventListener("click", () => loadWishlist(false));
 
+    // Sleep timer & live Music Grabber progress banner
+    let sleepState = { active: false, remaining_sec: 0, target_ts: null, turn_off_amp: true };
+    function fmtRemaining(sec) {
+      const s = Math.max(0, Math.round(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${m}:${String(r).padStart(2, "0")}`;
+    }
+    function renderSleepTimer() {
+      if (!sleepState.active || !sleepState.target_ts) {
+        els.sleepTimerBadge.textContent = "Выключен";
+        els.sleepTimerBadge.className = "badge";
+        els.sleepCancelBtn.classList.add("hidden");
+        return;
+      }
+      const rem = Math.max(0, Math.round(sleepState.target_ts - Date.now() / 1000));
+      if (rem <= 0) {
+        sleepState.active = false;
+        renderSleepTimer();
+        return;
+      }
+      els.sleepTimerBadge.textContent = `Осталось ${fmtRemaining(rem)}`;
+      els.sleepTimerBadge.className = "badge live";
+      els.sleepCancelBtn.classList.remove("hidden");
+    }
+    async function loadSleepTimer() {
+      try {
+        const r = await api("/api/sleep");
+        if (r.sleep) {
+          sleepState = r.sleep;
+          if (typeof r.sleep.turn_off_amp === "boolean") els.sleepOffAmpToggle.checked = r.sleep.turn_off_amp;
+          renderSleepTimer();
+        }
+      } catch (_e) {}
+    }
+    async function setSleepTimer(minutes) {
+      try {
+        const r = await api("/api/sleep", "POST", {
+          minutes,
+          turn_off_amp: els.sleepOffAmpToggle.checked,
+        });
+        sleepState = r.sleep || sleepState;
+        renderSleepTimer();
+        showToast(minutes > 0 ? `Таймер сна: ${minutes} мин` : "Таймер сна отменён");
+      } catch (err) { showToast(`Таймер сна: ${err.message}`); }
+    }
+    for (const b of document.querySelectorAll(".js-sleep-btn")) {
+      b.addEventListener("click", () => setSleepTimer(Number(b.dataset.min || 0)));
+    }
+    els.sleepCancelBtn.addEventListener("click", () => setSleepTimer(0));
+    setInterval(renderSleepTimer, 1000);
+
+    async function loadGrabberProgress() {
+      try {
+        const data = await api("/api/grabber/status");
+        const running = (data.jobs || []).find((j) => j.status === "running");
+        if (!running) {
+          els.grabberProgressCard.classList.add("hidden");
+          return;
+        }
+        els.grabberProgressCard.classList.remove("hidden");
+        const pct = Math.max(0, Math.min(100, Number(running.percent || 0)));
+        els.grabberProgressTitle.textContent = `Загрузка: ${String(running.source || "").toUpperCase()} (${running.url || ""})`;
+        els.grabberProgressPct.textContent = `${pct.toFixed(0)}%`;
+        els.grabberProgressBar.style.width = `${pct}%`;
+        const mbps = (Number(data.speed_bps || 0) / (1024 * 1024)).toFixed(2);
+        const rem = running.total > 0 ? `Осталось: ${Math.max(0, running.total - running.done)} · ` : "";
+        els.grabberProgressMeta.textContent = `${rem}Скорость: ${mbps} МБ/с · ${running.done || 0}/${running.total || 0}`;
+      } catch (_e) {
+        els.grabberProgressCard.classList.add("hidden");
+      }
+    }
+
     refresh();
     loadWishlist(true);
+    loadSleepTimer();
+    loadGrabberProgress();
     setInterval(refresh, 2000);
+    setInterval(loadGrabberProgress, 3000);
   </script>
 </body>
 </html>

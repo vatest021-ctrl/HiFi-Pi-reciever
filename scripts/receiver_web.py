@@ -1428,6 +1428,66 @@ class HeadlessBoardPlayer:
             return True
 
 
+class SleepTimerManager:
+    """In-memory sleep timer that pauses playback, releases audio lock, and optionally powers off amp."""
+
+    def __init__(self, on_expire=None):
+        self._lock = threading.Lock()
+        self._target_ts = None
+        self._turn_off_amp = True
+        self._timer = None
+        self._on_expire = on_expire
+
+    def _fire(self, turn_off_amp):
+        with self._lock:
+            self._target_ts = None
+            self._timer = None
+        if self._on_expire is not None:
+            try:
+                self._on_expire(turn_off_amp)
+            except Exception as exc:
+                log.warning("Sleep timer expire callback failed: %s", exc)
+
+    def set_timer(self, minutes, turn_off_amp=True):
+        mins = float(minutes or 0)
+        if mins < 0 or mins > 720:
+            raise ValueError("Minutes must be between 0 and 720")
+        with self._lock:
+            if self._timer is not None:
+                self._timer.cancel()
+                self._timer = None
+            if mins <= 0:
+                self._target_ts = None
+                self._turn_off_amp = True
+                return self._state_unlocked()
+            delay = mins * 60.0
+            self._target_ts = time.time() + delay
+            self._turn_off_amp = bool(turn_off_amp)
+            t = threading.Timer(delay, self._fire, args=(self._turn_off_amp,))
+            t.daemon = True
+            self._timer = t
+            t.start()
+            return self._state_unlocked()
+
+    def _state_unlocked(self):
+        if self._target_ts is None:
+            return {"active": False, "remaining_sec": 0, "target_ts": None, "turn_off_amp": self._turn_off_amp}
+        rem_f = self._target_ts - time.time()
+        return {
+            "active": rem_f > 0,
+            "remaining_sec": max(0, int(round(rem_f))),
+            "target_ts": self._target_ts,
+            "turn_off_amp": self._turn_off_amp,
+        }
+
+    def get_state(self):
+        with self._lock:
+            return self._state_unlocked()
+
+    def cancel(self):
+        return self.set_timer(0)
+
+
 def make_web_handler(
     arbiter_url=ARBITER_API_URL,
     smarthome_url=SMARTHOME_API_URL,
@@ -1445,9 +1505,26 @@ def make_web_handler(
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
     board_player=None,
+    sleep_timer=None,
 ):
     resolved_dir = web_dir or resolve_web_dir()
     local_player = board_player or HeadlessBoardPlayer(popen_fn=popen_fn)
+
+    def _default_sleep_expire(turn_off_amp):
+        try:
+            local_player.control("stop")
+        except Exception:
+            pass
+        try:
+            kodi_rpc_call("Player.Stop", {"playerid": 0}, kodi_url=kodi_url, timeout=1.5)
+        except Exception:
+            pass
+        forward_arbiter("/sources/control", "POST", {"action": "pause"}, arbiter_url=arbiter_url, timeout=2.0)
+        forward_arbiter("/sources/release", "POST", {}, arbiter_url=arbiter_url, timeout=2.0)
+        if turn_off_amp:
+            forward_arbiter("/amp/power", "POST", {"on": False}, arbiter_url=smarthome_url, timeout=4.0)
+
+    sleep_mgr = sleep_timer or SleepTimerManager(on_expire=_default_sleep_expire)
 
     class ReceiverWebHandler(BaseHTTPRequestHandler):
         def log_message(self, format, *args):
@@ -1764,6 +1841,13 @@ def make_web_handler(
                 code, resp = forward_arbiter("/api/wishlist", method="GET", arbiter_url=grabber_url, timeout=4.0)
                 self._send_json(code, resp)
                 return
+            if path == "/api/grabber/status":
+                code, resp = forward_arbiter("/api/status", method="GET", arbiter_url=grabber_url, timeout=3.0)
+                self._send_json(code, resp)
+                return
+            if path == "/api/sleep":
+                self._send_json(200, {"ok": True, "sleep": sleep_mgr.get_state()})
+                return
             if path == "/api/status":
                 code, status = forward_arbiter("/status", method="GET", arbiter_url=arbiter_url)
                 if code == 200:
@@ -1926,6 +2010,17 @@ def make_web_handler(
                 self._send_json(code, resp)
                 return
 
+            if path == "/api/sleep":
+                try:
+                    st = sleep_mgr.set_timer(
+                        minutes=body.get("minutes", 0),
+                        turn_off_amp=bool(body.get("turn_off_amp", True)),
+                    )
+                    self._send_json(200, {"ok": True, "sleep": st})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+
             if path == "/api/backup/run":
                 if hb_mod is None:
                     self._send_json(503, {"ok": False, "error": "Backup module not available"})
@@ -2082,6 +2177,7 @@ def create_server(
     monitor_source=MONITOR_SOURCE,
     popen_fn=subprocess.Popen,
     board_player=None,
+    sleep_timer=None,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -2100,6 +2196,7 @@ def create_server(
         monitor_source=monitor_source,
         popen_fn=popen_fn,
         board_player=board_player,
+        sleep_timer=sleep_timer,
     )
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True

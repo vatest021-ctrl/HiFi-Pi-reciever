@@ -192,6 +192,81 @@ class ReliabilityTests(unittest.TestCase):
         self.assertTrue((q_dir / "YM" / "Artist - Broken Song.m4a").exists())
         self.assertEqual(requeued, ["Artist - Broken Song"])
 
+    def test_sleep_timer_and_grabber_status_proxy(self):
+        fired = []
+        timer = rw.SleepTimerManager(on_expire=lambda off_amp: fired.append(off_amp))
+        st_on = timer.set_timer(minutes=0.005, turn_off_amp=True)  # 0.3s
+        self.assertTrue(st_on["active"])
+        self.assertTrue(st_on["turn_off_amp"])
+        time.sleep(0.55)
+        self.assertEqual(fired, [True])
+        self.assertFalse(timer.get_state()["active"])
+
+        # Cancel test
+        timer.set_timer(minutes=30, turn_off_amp=False)
+        st_off = timer.cancel()
+        self.assertFalse(st_off["active"])
+
+        import json
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        class FakeGrabber(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                raw = json.dumps({"ok": True, "jobs": [{"status": "running", "percent": 42}], "speed_bps": 1048576}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        g_srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeGrabber)
+        threading.Thread(target=g_srv.serve_forever, daemon=True).start()
+        g_url = f"http://127.0.0.1:{g_srv.server_address[1]}"
+
+        arbiter = FakeArbiter(str(self.root / "prefs_sleep.json"))
+        arb_srv = aa.start_http_server(arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            grabber_url=g_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, s_res = _http_req(f"{web_url}/api/sleep", "POST", {"minutes": 30, "turn_off_amp": True})
+            self.assertEqual(code, 200)
+            self.assertTrue(s_res["sleep"]["active"])
+            code, s_get = _http_req(f"{web_url}/api/sleep")
+            self.assertEqual(code, 200)
+            self.assertTrue(s_get["sleep"]["active"])
+            code, s_cancel = _http_req(f"{web_url}/api/sleep", "POST", {"minutes": 0})
+            self.assertEqual(code, 200)
+            self.assertFalse(s_cancel["sleep"]["active"])
+
+            code, gp = _http_req(f"{web_url}/api/grabber/status")
+            self.assertEqual(code, 200)
+            self.assertEqual(gp["jobs"][0]["percent"], 42)
+
+            code, html = _http_req(f"{web_url}/")
+            self.assertEqual(code, 200)
+            self.assertIn("sleepTimerCard", html)
+            self.assertIn("grabberProgressCard", html)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            g_srv.shutdown()
+            g_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
