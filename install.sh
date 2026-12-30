@@ -123,12 +123,13 @@ install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_backup.py" /usr/local/bin/hifi_backup.py
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_watchdog.py" /usr/local/bin/hifi_watchdog.py
 install -m 0755 "${SCRIPT_DIR}/scripts/check_media_health.py" /usr/local/bin/check_media_health.py
+install -m 0644 "${SCRIPT_DIR}/scripts/dlna_cast.py" /usr/local/bin/dlna_cast.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
 mkdir -p /usr/local/share/hifi-receiver/web /etc/hifi-receiver "${AUDIO_HOME}/.config/hifi-receiver" "${AUDIO_HOME}/.cache/hifi-receiver/tts"
 if [[ -d /mnt/nvme ]]; then
-  mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Radio /mnt/nvme/.navidrome/cache /mnt/nvme/.backups
+  mkdir -p /mnt/nvme/tts-cache /mnt/nvme/Music /mnt/nvme/Movies /mnt/nvme/Radio /mnt/nvme/.navidrome/cache /mnt/nvme/.backups
   cp -rn "${SCRIPT_DIR}/config/radio/." /mnt/nvme/Radio/ 2>/dev/null || true
-  chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Radio /mnt/nvme/.navidrome /mnt/nvme/.backups
+  chown -R "${AUDIO_USER}:${AUDIO_USER}" /mnt/nvme/tts-cache /mnt/nvme/Movies /mnt/nvme/Radio /mnt/nvme/.navidrome /mnt/nvme/.backups
 fi
 mkdir -p "${AUDIO_HOME}/.local/share/music-grabber"
 cp "${SCRIPT_DIR}/music-grabber/server.py" "${AUDIO_HOME}/.local/share/music-grabber/server.py"

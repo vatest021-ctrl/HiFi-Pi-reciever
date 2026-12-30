@@ -37,6 +37,8 @@ GRABBER_API_URL = os.environ.get("GRABBER_API_URL", "http://127.0.0.1:8090").rst
 KODI_RPC_URL = os.environ.get("KODI_RPC_URL", "http://127.0.0.1:8080/jsonrpc")
 RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
 MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
+MOVIES_DIR = os.environ.get("HIFI_MOVIES_DIR", "/mnt/nvme/Movies")
+TRANSMISSION_RPC_URL = os.environ.get("TRANSMISSION_RPC_URL", "http://127.0.0.1:9091/transmission/rpc")
 EQ_CONF_PATH = os.environ.get(
     "HIFI_EQ_CONF_PATH",
     os.path.expanduser("~/.config/pipewire/pipewire.conf.d/20-hifi-eq.conf"),
@@ -98,6 +100,10 @@ try:
     import hifi_backup as hb_mod
 except ImportError:
     hb_mod = None
+try:
+    import dlna_cast as dlna_mod
+except ImportError:
+    dlna_mod = None
 
 
 def load_health_state(health_path=HEALTH_STATE_PATH):
@@ -1497,6 +1503,8 @@ def make_web_handler(
     kodi_url=KODI_RPC_URL,
     radio_dir=RADIO_DIR,
     music_dir=MUSIC_DIR,
+    movies_dir=MOVIES_DIR,
+    transmission_rpc_url=TRANSMISSION_RPC_URL,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
@@ -1506,9 +1514,12 @@ def make_web_handler(
     popen_fn=subprocess.Popen,
     board_player=None,
     sleep_timer=None,
+    torrent_client=None,
 ):
     resolved_dir = web_dir or resolve_web_dir()
     local_player = board_player or HeadlessBoardPlayer(popen_fn=popen_fn)
+    torrents = torrent_client or (dlna_mod.TransmissionClient(rpc_url=transmission_rpc_url) if dlna_mod is not None else None)
+    dlna_cache = {"ts": 0.0, "renderers": []}
 
     def _default_sleep_expire(turn_off_amp):
         try:
@@ -1645,27 +1656,36 @@ def make_web_handler(
                 self._terminate_proc(proc)
 
         def _serve_audio_file(self, query_str, head_only=False):
+            self._serve_media_file(music_dir, query_str, STREAMABLE_AUDIO_EXTS, AUDIO_CONTENT_TYPES, head_only=head_only)
+
+        def _serve_movie_file(self, query_str, head_only=False):
+            if dlna_mod is None:
+                self._send_json(503, {"ok": False, "error": "DLNA module not available"}, head_only=head_only)
+                return
+            self._serve_media_file(movies_dir, query_str, dlna_mod.VIDEO_FILE_EXTS, dlna_mod.VIDEO_CONTENT_TYPES, head_only=head_only)
+
+        def _serve_media_file(self, base_dir, query_str, allowed_exts, mime_map, head_only=False):
             params = urllib.parse.parse_qs(query_str)
             rel = (params.get("path") or [""])[0]
             try:
-                _root, full_path, _norm = _safe_subpath(music_dir, rel)
+                _root, full_path, _norm = _safe_subpath(base_dir, rel)
             except ValueError as exc:
                 self._send_json(400, {"ok": False, "error": str(exc)}, head_only=head_only)
                 return
             if not os.path.isfile(full_path):
-                self._send_json(404, {"ok": False, "error": "Audio file not found"}, head_only=head_only)
+                self._send_json(404, {"ok": False, "error": "Media file not found"}, head_only=head_only)
                 return
             ext = os.path.splitext(full_path)[1].lower()
-            if ext not in STREAMABLE_AUDIO_EXTS:
-                self._send_json(400, {"ok": False, "error": "Unsupported audio format"}, head_only=head_only)
+            if ext not in allowed_exts:
+                self._send_json(400, {"ok": False, "error": "Unsupported media format"}, head_only=head_only)
                 return
 
             total_size = os.path.getsize(full_path)
-            ctype = AUDIO_CONTENT_TYPES[ext]
+            ctype = mime_map[ext]
             range_hdr = self.headers.get("Range")
             try:
                 byte_range = parse_byte_range(range_hdr, total_size)
-            except ValueError as exc:
+            except ValueError:
                 self.send_response(416)
                 self.send_header("Content-Range", f"bytes */{total_size}")
                 self.send_header("Content-Length", "0")
@@ -1694,7 +1714,7 @@ def make_web_handler(
                     fh.seek(start)
                     remaining = length
                     while remaining > 0:
-                        chunk = fh.read(min(65536, remaining))
+                        chunk = fh.read(min(131072, remaining))
                         if not chunk:
                             break
                         self.wfile.write(chunk)
@@ -1792,6 +1812,9 @@ def make_web_handler(
             if path == "/api/files/stream":
                 self._serve_audio_file(query_str, head_only=True)
                 return
+            if path == "/api/movies/stream":
+                self._serve_movie_file(query_str, head_only=True)
+                return
             if path == "/api/radio/stream":
                 self._serve_radio_stream(query_str, head_only=True)
                 return
@@ -1818,6 +1841,42 @@ def make_web_handler(
                 return
             if path == "/api/files/stream":
                 self._serve_audio_file(query_str, head_only=False)
+                return
+            if path == "/api/movies/stream":
+                self._serve_movie_file(query_str, head_only=False)
+                return
+            if path == "/api/movies":
+                if dlna_mod is None:
+                    self._send_json(503, {"ok": False, "error": "DLNA module not available"})
+                    return
+                params = urllib.parse.parse_qs(query_str)
+                rel = (params.get("path") or [""])[0]
+                try:
+                    listing = dlna_mod.list_movies_dir(movies_dir, rel)
+                    self._send_json(200, {"ok": True, **listing})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                return
+            if path == "/api/dlna/renderers":
+                if dlna_mod is None:
+                    self._send_json(503, {"ok": False, "error": "DLNA module not available"})
+                    return
+                params = urllib.parse.parse_qs(query_str)
+                force = (params.get("refresh") or ["0"])[0] in ("1", "true", "yes")
+                now_ts = time.time()
+                if force or now_ts - dlna_cache["ts"] > 15.0:
+                    dlna_cache["renderers"] = dlna_mod.discover_renderers(timeout=2.0)
+                    dlna_cache["ts"] = now_ts
+                self._send_json(200, {"ok": True, "renderers": dlna_cache["renderers"]})
+                return
+            if path == "/api/torrents":
+                if torrents is None:
+                    self._send_json(503, {"ok": False, "error": "Transmission client not available"})
+                    return
+                try:
+                    self._send_json(200, {"ok": True, "available": True, "torrents": torrents.list_torrents()})
+                except Exception as exc:
+                    self._send_json(200, {"ok": True, "available": False, "torrents": [], "error": str(exc)})
                 return
             if path == "/api/radio/stream":
                 self._serve_radio_stream(query_str, head_only=False)
@@ -2021,6 +2080,88 @@ def make_web_handler(
                     self._send_json(400, {"ok": False, "error": str(exc)})
                 return
 
+            if path == "/api/dlna/cast":
+                if dlna_mod is None:
+                    self._send_json(503, {"ok": False, "error": "DLNA module not available"})
+                    return
+                control_url = str(body.get("control_url", "")).strip()
+                if not control_url:
+                    self._send_json(400, {"ok": False, "error": "Missing DLNA control_url"})
+                    return
+                media_url = str(body.get("media_url", "")).strip()
+                title = str(body.get("title", "")).strip()
+                mime_type = str(body.get("mime", "")).strip()
+                if not media_url:
+                    rel = str(body.get("path", "")).strip()
+                    if not rel:
+                        self._send_json(400, {"ok": False, "error": "Missing movie path or media_url"})
+                        return
+                    try:
+                        _root, full_path, norm_rel = _safe_subpath(movies_dir, rel)
+                    except ValueError as exc:
+                        self._send_json(400, {"ok": False, "error": str(exc)})
+                        return
+                    if not os.path.isfile(full_path):
+                        self._send_json(404, {"ok": False, "error": "Movie file not found"})
+                        return
+                    target_host = urllib.parse.urlparse(control_url).hostname or ""
+                    local_ip = dlna_mod.get_local_ip_for_target(target_host, fallback="127.0.0.1")
+                    port = self.server.server_address[1]
+                    quoted = urllib.parse.quote(norm_rel)
+                    media_url = f"http://{local_ip}:{port}/api/movies/stream?path={quoted}"
+                    title = title or os.path.splitext(os.path.basename(full_path))[0]
+                    mime_type = mime_type or dlna_mod.video_mime_type(full_path)
+                try:
+                    res = dlna_mod.cast_media(control_url, media_url, title=title, mime_type=mime_type or "video/mp4")
+                    self._send_json(200, res)
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"DLNA cast error: {exc}"})
+                return
+
+            if path == "/api/dlna/control":
+                if dlna_mod is None:
+                    self._send_json(503, {"ok": False, "error": "DLNA module not available"})
+                    return
+                control_url = str(body.get("control_url", "")).strip()
+                action = str(body.get("action", "")).strip()
+                position = str(body.get("position", "")).strip()
+                try:
+                    res = dlna_mod.control_renderer(control_url, action, position=position)
+                    self._send_json(200, res)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"DLNA control error: {exc}"})
+                return
+
+            if path == "/api/torrents/add":
+                if torrents is None:
+                    self._send_json(503, {"ok": False, "error": "Transmission client not available"})
+                    return
+                uri = str(body.get("uri", "")).strip()
+                try:
+                    os.makedirs(movies_dir, exist_ok=True)
+                    res = torrents.add_torrent(uri, download_dir=movies_dir)
+                    self._send_json(200, res)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"Transmission error: {exc}"})
+                return
+
+            if path == "/api/torrents/action":
+                if torrents is None:
+                    self._send_json(503, {"ok": False, "error": "Transmission client not available"})
+                    return
+                try:
+                    res = torrents.action(body.get("id"), str(body.get("action", "")))
+                    self._send_json(200, res)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"Transmission error: {exc}"})
+                return
+
             if path == "/api/backup/run":
                 if hb_mod is None:
                     self._send_json(503, {"ok": False, "error": "Backup module not available"})
@@ -2169,6 +2310,8 @@ def create_server(
     kodi_url=KODI_RPC_URL,
     radio_dir=RADIO_DIR,
     music_dir=MUSIC_DIR,
+    movies_dir=MOVIES_DIR,
+    transmission_rpc_url=TRANSMISSION_RPC_URL,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
@@ -2178,6 +2321,7 @@ def create_server(
     popen_fn=subprocess.Popen,
     board_player=None,
     sleep_timer=None,
+    torrent_client=None,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -2188,6 +2332,8 @@ def create_server(
         kodi_url=kodi_url,
         radio_dir=radio_dir,
         music_dir=music_dir,
+        movies_dir=movies_dir,
+        transmission_rpc_url=transmission_rpc_url,
         eq_prefs_path=eq_prefs_path,
         eq_conf_path=eq_conf_path,
         radio_stats_path=radio_stats_path,
@@ -2197,6 +2343,7 @@ def create_server(
         popen_fn=popen_fn,
         board_player=board_player,
         sleep_timer=sleep_timer,
+        torrent_client=torrent_client,
     )
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True

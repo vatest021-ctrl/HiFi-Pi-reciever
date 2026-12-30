@@ -614,6 +614,35 @@
         <div id="wishlistList" class="list"></div>
       </div>
 
+      <div class="card" id="moviesCard">
+        <div class="card-title">
+          <span>Кино и DLNA-проектор <span id="dlnaCountBadge" class="badge">0</span></span>
+          <div class="row-actions">
+            <button id="scanDlnaBtn" class="btn sm" type="button">Найти проектор</button>
+            <button id="reloadMoviesBtn" class="btn sm" type="button">Обновить</button>
+          </div>
+        </div>
+        <div class="row-actions" style="flex-wrap:wrap;">
+          <select id="dlnaRendererSelect" class="input-text" style="flex:1; min-width:180px;">
+            <option value="">Нажмите «Найти проектор»…</option>
+          </select>
+          <button class="btn sm js-dlna-ctrl" data-act="play" type="button" title="Играть">▶</button>
+          <button class="btn sm js-dlna-ctrl" data-act="pause" type="button" title="Пауза">⏸</button>
+          <button class="btn sm danger js-dlna-ctrl" data-act="stop" type="button" title="Стоп">⏹</button>
+        </div>
+        <div class="sub">Скачать фильм на /mnt/nvme/Movies (magnet-ссылка или .torrent URL)</div>
+        <div class="row-actions">
+          <input id="torrentUriInput" class="input-text" style="flex:1;" type="text" placeholder="magnet:?xt=urn:btih:... или https://.../film.torrent" />
+          <button id="addTorrentBtn" class="btn sm primary" type="button">⬇ Скачать</button>
+        </div>
+        <div id="torrentsList" class="list"></div>
+        <div class="card-title" style="margin-top:6px;">
+          <span class="sub" id="moviesBreadcrumb">/mnt/nvme/Movies</span>
+          <button id="moviesUpBtn" class="btn sm" type="button" disabled>← Наверх</button>
+        </div>
+        <div id="moviesList" class="list"></div>
+      </div>
+
       <div class="card">
         <div class="card-title">
           <span>Интернет-радио (/mnt/nvme/Radio) <span id="radioCountBadge" class="badge">0</span></span>
@@ -901,6 +930,16 @@
       sleepTimerBadge: document.getElementById("sleepTimerBadge"),
       sleepCancelBtn: document.getElementById("sleepCancelBtn"),
       sleepOffAmpToggle: document.getElementById("sleepOffAmpToggle"),
+      dlnaCountBadge: document.getElementById("dlnaCountBadge"),
+      scanDlnaBtn: document.getElementById("scanDlnaBtn"),
+      reloadMoviesBtn: document.getElementById("reloadMoviesBtn"),
+      dlnaRendererSelect: document.getElementById("dlnaRendererSelect"),
+      torrentUriInput: document.getElementById("torrentUriInput"),
+      addTorrentBtn: document.getElementById("addTorrentBtn"),
+      torrentsList: document.getElementById("torrentsList"),
+      moviesBreadcrumb: document.getElementById("moviesBreadcrumb"),
+      moviesUpBtn: document.getElementById("moviesUpBtn"),
+      moviesList: document.getElementById("moviesList"),
       webAudio: document.getElementById("webAudio"),
       toast: document.getElementById("toast"),
     };
@@ -1349,6 +1388,9 @@
         if (allStations.length === 0) loadRadio();
         loadFiles(currentFilesPath);
         loadWishlist(true);
+        loadDlnaRenderers(false);
+        loadMovies(currentMoviesPath);
+        loadTorrents(true);
       }
       if (tabId === "system") loadSystem();
     }
@@ -2421,6 +2463,241 @@
       } catch (_e) {
         els.grabberProgressCard.classList.add("hidden");
       }
+    }
+
+    // Movies, DLNA projector casting & torrents
+    let currentMoviesPath = "";
+    let moviesParentPath = null;
+    let torrentsPollTimer = null;
+
+    function getSelectedDlnaControlUrl() {
+      return els.dlnaRendererSelect ? els.dlnaRendererSelect.value : "";
+    }
+
+    async function loadDlnaRenderers(force = false) {
+      if (!els.dlnaRendererSelect) return;
+      if (force) els.scanDlnaBtn.disabled = true;
+      try {
+        const res = await api(`/api/dlna/renderers${force ? "?refresh=1" : ""}`);
+        const list = res.renderers || [];
+        els.dlnaCountBadge.textContent = String(list.length);
+        const prev = els.dlnaRendererSelect.value || localStorage.getItem("hifi_dlna_ctrl") || "";
+        els.dlnaRendererSelect.replaceChildren();
+        if (!list.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "DLNA-устройства не найдены";
+          els.dlnaRendererSelect.appendChild(opt);
+          return;
+        }
+        for (const r of list) {
+          const opt = document.createElement("option");
+          opt.value = r.av_transport_url;
+          opt.textContent = `${r.is_projector ? "📽 " : "📺 "}${r.name} (${r.host})`;
+          els.dlnaRendererSelect.appendChild(opt);
+        }
+        if (prev && list.some((r) => r.av_transport_url === prev)) {
+          els.dlnaRendererSelect.value = prev;
+        }
+        localStorage.setItem("hifi_dlna_ctrl", els.dlnaRendererSelect.value);
+      } catch (err) {
+        if (force) showToast(`DLNA: ${err.message}`);
+      } finally {
+        els.scanDlnaBtn.disabled = false;
+      }
+    }
+
+    const TORRENT_STATUS_LABELS = {
+      stopped: ["Пауза", "badge off"],
+      check_wait: ["Ожидание проверки", "badge"],
+      checking: ["Проверка", "badge warn"],
+      download_wait: ["В очереди", "badge"],
+      downloading: ["Скачивается", "badge live"],
+      seed_wait: ["Раздача", "badge ok"],
+      seeding: ["Готов", "badge ok"],
+    };
+
+    async function loadTorrents(silent = false) {
+      try {
+        const res = await api("/api/torrents");
+        els.torrentsList.replaceChildren();
+        if (res.available === false) {
+          const msg = document.createElement("div");
+          msg.className = "sub";
+          msg.textContent = "Торрент-демон transmission-daemon недоступен";
+          els.torrentsList.appendChild(msg);
+          return;
+        }
+        const items = res.torrents || [];
+        for (const t of items) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `${t.name} (${t.percent}%)`;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          const [stTxt, stCls] = TORRENT_STATUS_LABELS[t.status] || [t.status, "badge"];
+          const pill = document.createElement("span");
+          pill.className = stCls;
+          pill.textContent = stTxt;
+          meta.appendChild(pill);
+          const extra = [`${t.downloaded_mb}/${t.size_mb} МБ`];
+          if (t.rate_down_kbps > 0) extra.push(`${(t.rate_down_kbps / 1024).toFixed(2)} МБ/с`);
+          if (t.error) extra.push(t.error);
+          const span = document.createElement("span");
+          span.textContent = extra.join(" · ");
+          meta.appendChild(span);
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const tog = document.createElement("button");
+          tog.className = "btn sm";
+          tog.type = "button";
+          tog.textContent = t.status === "stopped" ? "▶" : "⏸";
+          tog.addEventListener("click", async () => {
+            await api("/api/torrents/action", "POST", { id: t.id, action: t.status === "stopped" ? "start" : "stop" });
+            loadTorrents(true);
+          });
+          const rm = document.createElement("button");
+          rm.className = "btn sm danger";
+          rm.type = "button";
+          rm.textContent = "✕";
+          rm.title = "Удалить задачу (файл останется)";
+          rm.addEventListener("click", async () => {
+            await api("/api/torrents/action", "POST", { id: t.id, action: "remove" });
+            loadTorrents(true);
+            loadMovies(currentMoviesPath);
+          });
+          actions.appendChild(tog);
+          actions.appendChild(rm);
+          row.appendChild(main);
+          row.appendChild(actions);
+          els.torrentsList.appendChild(row);
+        }
+        const active = items.some((t) => t.status === "downloading" || t.status === "checking");
+        if (active && !torrentsPollTimer) {
+          torrentsPollTimer = setInterval(() => loadTorrents(true), 4000);
+        } else if (!active && torrentsPollTimer) {
+          clearInterval(torrentsPollTimer);
+          torrentsPollTimer = null;
+        }
+      } catch (err) {
+        if (!silent) showToast(`Торренты: ${err.message}`);
+      }
+    }
+
+    async function loadMovies(relPath = "") {
+      try {
+        const r = await api(`/api/movies?path=${encodeURIComponent(relPath)}`);
+        currentMoviesPath = r.path || "";
+        moviesParentPath = r.parent;
+        els.moviesUpBtn.disabled = moviesParentPath === null;
+        els.moviesBreadcrumb.textContent = currentMoviesPath ? `/mnt/nvme/Movies/${currentMoviesPath}` : "/mnt/nvme/Movies";
+        els.moviesList.replaceChildren();
+        if (!r.available) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = "Папка /mnt/nvme/Movies пока не создана";
+          els.moviesList.appendChild(empty);
+          return;
+        }
+        if ((r.dirs || []).length === 0 && (r.files || []).length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = "Фильмов пока нет — добавьте magnet-ссылку выше";
+          els.moviesList.appendChild(empty);
+          return;
+        }
+        for (const d of r.dirs || []) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          main.style.cursor = "pointer";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `📁 ${d.name}`;
+          main.appendChild(title);
+          main.addEventListener("click", () => loadMovies(d.rel_path));
+          row.appendChild(main);
+          els.moviesList.appendChild(row);
+        }
+        for (const f of r.files || []) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `🎬 ${f.name}`;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          meta.textContent = `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const castBtn = document.createElement("button");
+          castBtn.className = "btn sm primary";
+          castBtn.type = "button";
+          castBtn.textContent = "📺 На проектор";
+          castBtn.addEventListener("click", async () => {
+            const ctrl = getSelectedDlnaControlUrl();
+            if (!ctrl) {
+              showToast("Сначала выберите DLNA-проектор в списке выше");
+              return;
+            }
+            castBtn.disabled = true;
+            try {
+              await api("/api/dlna/cast", "POST", { control_url: ctrl, path: f.rel_path, title: f.name });
+              showToast(`Отправлено на проектор: ${f.name}`);
+            } catch (err) {
+              showToast(`DLNA: ${err.message}`);
+            } finally {
+              castBtn.disabled = false;
+            }
+          });
+          row.appendChild(main);
+          row.appendChild(castBtn);
+          els.moviesList.appendChild(row);
+        }
+      } catch (err) {
+        showToast(`Фильмы: ${err.message}`);
+      }
+    }
+
+    els.scanDlnaBtn.addEventListener("click", () => loadDlnaRenderers(true));
+    els.dlnaRendererSelect.addEventListener("change", () => localStorage.setItem("hifi_dlna_ctrl", els.dlnaRendererSelect.value));
+    els.reloadMoviesBtn.addEventListener("click", () => { loadMovies(currentMoviesPath); loadTorrents(true); });
+    els.moviesUpBtn.addEventListener("click", () => { if (moviesParentPath !== null) loadMovies(moviesParentPath); });
+    els.addTorrentBtn.addEventListener("click", async () => {
+      const uri = els.torrentUriInput.value.trim();
+      if (!uri) { showToast("Вставьте magnet-ссылку или URL .torrent"); return; }
+      els.addTorrentBtn.disabled = true;
+      try {
+        await api("/api/torrents/add", "POST", { uri });
+        els.torrentUriInput.value = "";
+        showToast("Загрузка фильма добавлена");
+        loadTorrents(true);
+      } catch (err) {
+        showToast(`Торрент: ${err.message}`);
+      } finally {
+        els.addTorrentBtn.disabled = false;
+      }
+    });
+    for (const b of document.querySelectorAll(".js-dlna-ctrl")) {
+      b.addEventListener("click", async () => {
+        const ctrl = getSelectedDlnaControlUrl();
+        if (!ctrl) { showToast("Сначала выберите DLNA-проектор"); return; }
+        try {
+          await api("/api/dlna/control", "POST", { control_url: ctrl, action: b.dataset.act });
+          showToast(`DLNA: ${b.dataset.act}`);
+        } catch (err) { showToast(`DLNA: ${err.message}`); }
+      });
     }
 
     refresh();
