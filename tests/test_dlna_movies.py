@@ -283,6 +283,113 @@ class DlnaMoviesTests(unittest.TestCase):
             j_srv.shutdown()
             j_srv.server_close()
 
+    def test_torrserver_resolve_and_cast_api(self):
+        ts_calls = []
+        soap_actions = []
+
+        class FakeTorrServer(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = json.loads(self.rfile.read(length).decode("utf-8"))
+                ts_calls.append(body)
+                if body.get("action") == "list":
+                    raw = json.dumps([
+                        {
+                            "hash": "abc123",
+                            "title": "Matrix",
+                            "file_stats": [
+                                {"id": 1, "path": "Sample.mkv", "length": 100},
+                                {"id": 2, "path": "The.Matrix.1999.1080p.mkv", "length": 9000000000},
+                            ],
+                        }
+                    ]).encode("utf-8")
+                else:
+                    raw = json.dumps({
+                        "hash": "abc123",
+                        "title": "Matrix",
+                        "file_stats": [
+                            {"id": 1, "path": "Sample.mkv", "length": 100},
+                            {"id": 2, "path": "The.Matrix.1999.1080p.mkv", "length": 9000000000},
+                        ],
+                    }).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        class MockSoap(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0") or 0)
+                body = self.rfile.read(length).decode("utf-8", errors="replace")
+                soap_actions.append((self.headers.get("SOAPAction", ""), body))
+                raw = b'<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body/></s:Envelope>'
+                self.send_response(200)
+                self.send_header("Content-Type", "text/xml")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        ts_srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeTorrServer)
+        threading.Thread(target=ts_srv.serve_forever, daemon=True).start()
+        ts_url = f"http://127.0.0.1:{ts_srv.server_address[1]}"
+
+        soap_srv = ThreadingHTTPServer(("127.0.0.1", 0), MockSoap)
+        threading.Thread(target=soap_srv.serve_forever, daemon=True).start()
+        soap_url = f"http://127.0.0.1:{soap_srv.server_address[1]}/AVTransport"
+
+        arbiter = FakeArbiter(os.path.join(self.tmpdir.name, "prefs_ts.json"))
+        arb_srv = aa.start_http_server(arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            torrserver_url=ts_url,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, ls = _http_req(f"{web_url}/api/torrserver/list")
+            self.assertEqual(code, 200)
+            self.assertTrue(ls["available"])
+            self.assertEqual(ls["items"][0]["file_index"], 2)
+            self.assertIn("The.Matrix.1999.1080p.mkv?link=abc123&index=2&play", ls["items"][0]["stream_url"])
+
+            code, cast_r = _http_req(
+                f"{web_url}/api/torrserver/cast",
+                "POST",
+                {"control_url": soap_url, "uri": "magnet:?xt=urn:btih:abc123", "title": "Matrix"},
+            )
+            self.assertEqual(code, 200)
+            self.assertEqual(cast_r["source"], "torrserver")
+            self.assertIn("SetAVTransportURI", soap_actions[0][0])
+            self.assertIn("link=abc123&amp;index=2&amp;play", soap_actions[0][1])
+            self.assertIn("Play", soap_actions[1][0])
+
+            code, html = _http_req(f"{web_url}/")
+            self.assertEqual(code, 200)
+            self.assertIn("castTorrServerBtn", html)
+            self.assertIn("/api/torrserver/cast", html)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            ts_srv.shutdown()
+            ts_srv.server_close()
+            soap_srv.shutdown()
+            soap_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

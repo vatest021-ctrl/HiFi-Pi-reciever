@@ -40,6 +40,7 @@ RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
 MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
 MOVIES_DIR = os.environ.get("HIFI_MOVIES_DIR", "/mnt/nvme/Movies")
 TRANSMISSION_RPC_URL = os.environ.get("TRANSMISSION_RPC_URL", "http://127.0.0.1:9091/transmission/rpc")
+TORRSERVER_URL = os.environ.get("TORRSERVER_URL", "http://192.168.1.35:8091").rstrip("/")
 JACKETT_URL = os.environ.get("JACKETT_URL", "http://127.0.0.1:9117").rstrip("/")
 LAMPA_DIR = os.environ.get("HIFI_LAMPA_DIR", "/usr/local/share/hifi-receiver/lampa")
 EQ_CONF_PATH = os.environ.get(
@@ -1509,6 +1510,7 @@ def make_web_handler(
     music_dir=MUSIC_DIR,
     movies_dir=MOVIES_DIR,
     transmission_rpc_url=TRANSMISSION_RPC_URL,
+    torrserver_url=TORRSERVER_URL,
     jackett_url=JACKETT_URL,
     lampa_dir=LAMPA_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
@@ -1525,6 +1527,7 @@ def make_web_handler(
     resolved_dir = web_dir or resolve_web_dir()
     local_player = board_player or HeadlessBoardPlayer(popen_fn=popen_fn)
     torrents = torrent_client or (dlna_mod.TransmissionClient(rpc_url=transmission_rpc_url) if dlna_mod is not None else None)
+    torrserver = dlna_mod.TorrServerClient(base_url=torrserver_url) if dlna_mod is not None else None
     dlna_cache = {"ts": 0.0, "renderers": []}
 
     def _default_sleep_expire(turn_off_amp):
@@ -1929,6 +1932,15 @@ def make_web_handler(
                 except Exception as exc:
                     self._send_json(200, {"ok": True, "available": False, "torrents": [], "error": str(exc)})
                 return
+            if path == "/api/torrserver/list":
+                if torrserver is None:
+                    self._send_json(503, {"ok": False, "error": "TorrServer client not available"})
+                    return
+                try:
+                    self._send_json(200, {"ok": True, "available": True, "url": torrserver.base_url, "items": torrserver.list_torrents()})
+                except Exception as exc:
+                    self._send_json(200, {"ok": True, "available": False, "url": torrserver.base_url, "items": [], "error": str(exc)})
+                return
             if path == "/api/radio/stream":
                 self._serve_radio_stream(query_str, head_only=False)
                 return
@@ -2185,6 +2197,32 @@ def make_web_handler(
                     self._send_json(502, {"ok": False, "error": f"DLNA control error: {exc}"})
                 return
 
+            if path == "/api/torrserver/cast":
+                if dlna_mod is None or torrserver is None:
+                    self._send_json(503, {"ok": False, "error": "TorrServer/DLNA module not available"})
+                    return
+                control_url = str(body.get("control_url", "")).strip()
+                if not control_url:
+                    self._send_json(400, {"ok": False, "error": "Missing DLNA control_url"})
+                    return
+                stream_url = str(body.get("stream_url", "")).strip()
+                title = str(body.get("title", "")).strip()
+                mime = str(body.get("mime", "")).strip()
+                try:
+                    if not stream_url:
+                        uri = str(body.get("uri", "")).strip()
+                        prep = torrserver.resolve_and_prepare(uri, title=title)
+                        stream_url = prep["stream_url"]
+                        title = prep["title"]
+                        mime = prep["mime"]
+                    res = dlna_mod.cast_media(control_url, stream_url, title=title or "TorrServer", mime_type=mime or "video/x-matroska")
+                    self._send_json(200, {**res, "stream_url": stream_url, "source": "torrserver"})
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                except Exception as exc:
+                    self._send_json(502, {"ok": False, "error": f"TorrServer cast error: {exc}"})
+                return
+
             if path == "/api/torrents/add":
                 if torrents is None:
                     self._send_json(503, {"ok": False, "error": "Transmission client not available"})
@@ -2363,6 +2401,7 @@ def create_server(
     music_dir=MUSIC_DIR,
     movies_dir=MOVIES_DIR,
     transmission_rpc_url=TRANSMISSION_RPC_URL,
+    torrserver_url=TORRSERVER_URL,
     jackett_url=JACKETT_URL,
     lampa_dir=LAMPA_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
@@ -2387,6 +2426,7 @@ def create_server(
         music_dir=music_dir,
         movies_dir=movies_dir,
         transmission_rpc_url=transmission_rpc_url,
+        torrserver_url=torrserver_url,
         jackett_url=jackett_url,
         lampa_dir=lampa_dir,
         eq_prefs_path=eq_prefs_path,

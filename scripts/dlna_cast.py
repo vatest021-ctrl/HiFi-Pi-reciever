@@ -518,3 +518,118 @@ def search_jackett(
         "count": len(results),
         "results": results[:limit],
     }
+
+
+class TorrServerClient:
+    """Minimal dependency-free TorrServer MatriX HTTP API client."""
+
+    def __init__(self, base_url: str = "http://192.168.1.35:8091", timeout: float = 8.0):
+        self.base_url = (base_url or "http://192.168.1.35:8091").rstrip("/")
+        self.timeout = timeout
+
+    def _post(self, path: str, payload: Dict) -> Dict:
+        url = f"{self.base_url}{path}"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return json.loads(raw) if raw.strip() else {}
+
+    def _pick_video_file(self, info: Dict) -> Tuple[int, str, str]:
+        stats = info.get("file_stats") or []
+        if not stats and isinstance(info.get("data"), str):
+            try:
+                parsed = json.loads(info["data"])
+                stats = ((parsed.get("TorrServer") or {}).get("Files")) or []
+            except Exception:
+                stats = []
+        video_candidates = []
+        for f in stats:
+            fpath = str(f.get("path") or "")
+            ext = os.path.splitext(fpath)[1].lower()
+            if ext in VIDEO_FILE_EXTS:
+                video_candidates.append((int(f.get("length") or 0), int(f.get("id") or 1), os.path.basename(fpath)))
+        if video_candidates:
+            video_candidates.sort(key=lambda x: x[0], reverse=True)
+            _sz, fid, fname = video_candidates[0]
+            return fid, fname, video_mime_type(fname)
+        if stats:
+            f0 = stats[0]
+            fname = os.path.basename(str(f0.get("path") or "video.mkv")) or "video.mkv"
+            return int(f0.get("id") or 1), fname, video_mime_type(fname)
+        title = str(info.get("title") or "video.mkv").strip()
+        fname = title if os.path.splitext(title)[1].lower() in VIDEO_FILE_EXTS else f"{title}.mkv"
+        return 1, fname, video_mime_type(fname)
+
+    def stream_url(self, torrent_hash: str, filename: str, file_index: int = 1) -> str:
+        safe_name = urllib.parse.quote(filename or "video.mkv")
+        q = urllib.parse.urlencode({"link": torrent_hash, "index": str(file_index)})
+        return f"{self.base_url}/stream/{safe_name}?{q}&play"
+
+    def resolve_and_prepare(self, uri: str, title: str = "", save_to_db: bool = True) -> Dict:
+        cleaned = (uri or "").strip()
+        if not cleaned or not cleaned.startswith(("magnet:", "http://", "https://")):
+            raise ValueError("URI must start with magnet:, http://, or https://")
+        info = self._post(
+            "/torrents",
+            {"action": "add", "link": cleaned, "title": title or "", "save_to_db": bool(save_to_db)},
+        )
+        t_hash = str(info.get("hash") or "").strip()
+        if not t_hash:
+            raise RuntimeError("TorrServer did not return a torrent hash")
+
+        if not info.get("file_stats"):
+            import time as _t
+            for _ in range(4):
+                _t.sleep(0.8)
+                try:
+                    polled = self._post("/torrents", {"action": "get", "hash": t_hash})
+                    if polled.get("file_stats") or polled.get("data"):
+                        info = polled
+                        break
+                except Exception:
+                    break
+
+        file_id, filename, mime = self._pick_video_file(info)
+        return {
+            "hash": t_hash,
+            "title": str(info.get("title") or title or filename).strip(),
+            "filename": filename,
+            "file_index": file_id,
+            "mime": mime,
+            "stream_url": self.stream_url(t_hash, filename, file_id),
+        }
+
+    def list_torrents(self) -> List[Dict]:
+        url = f"{self.base_url}/torrents"
+        req = urllib.request.Request(
+            url,
+            data=json.dumps({"action": "list"}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw) if raw.strip() else []
+        out = []
+        if isinstance(data, list):
+            for it in data:
+                h = str(it.get("hash") or "").strip()
+                if not h:
+                    continue
+                fid, fname, mime = self._pick_video_file(it)
+                out.append(
+                    {
+                        "hash": h,
+                        "title": str(it.get("title") or fname).strip(),
+                        "filename": fname,
+                        "file_index": fid,
+                        "mime": mime,
+                        "stream_url": self.stream_url(h, fname, fid),
+                    }
+                )
+        return out

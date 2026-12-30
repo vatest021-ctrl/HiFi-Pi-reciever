@@ -639,10 +639,12 @@
         </div>
         <div id="movieSearchResults" class="list"></div>
         <div class="sub">Или вставьте magnet-ссылку / .torrent URL вручную</div>
-        <div class="row-actions">
-          <input id="torrentUriInput" class="input-text" style="flex:1;" type="text" placeholder="magnet:?xt=urn:btih:... или https://.../film.torrent" />
+        <div class="row-actions" style="flex-wrap:wrap;">
+          <input id="torrentUriInput" class="input-text" style="flex:1; min-width:180px;" type="text" placeholder="magnet:?xt=urn:btih:... или https://.../film.torrent" />
           <button id="addTorrentBtn" class="btn sm primary" type="button">⬇ Скачать</button>
+          <button id="castTorrServerBtn" class="btn sm success" type="button" title="Запустить сразу на проектор через TorrServer">▶ ТоррСервер</button>
         </div>
+        <div id="torrServerList" class="list"></div>
         <div id="torrentsList" class="list"></div>
         <div class="card-title" style="margin-top:6px;">
           <span class="sub" id="moviesBreadcrumb">/mnt/nvme/Movies</span>
@@ -948,6 +950,8 @@
       dlnaRendererSelect: document.getElementById("dlnaRendererSelect"),
       torrentUriInput: document.getElementById("torrentUriInput"),
       addTorrentBtn: document.getElementById("addTorrentBtn"),
+      castTorrServerBtn: document.getElementById("castTorrServerBtn"),
+      torrServerList: document.getElementById("torrServerList"),
       torrentsList: document.getElementById("torrentsList"),
       moviesBreadcrumb: document.getElementById("moviesBreadcrumb"),
       moviesUpBtn: document.getElementById("moviesUpBtn"),
@@ -1404,6 +1408,7 @@
         loadDlnaRenderers(false);
         loadMovies(currentMoviesPath);
         loadTorrents(true);
+        loadTorrServerList(true);
       }
       if (tabId === "system") loadSystem();
     }
@@ -2721,6 +2726,27 @@
           main.appendChild(title);
           main.appendChild(meta);
 
+          const actions = document.createElement("div");
+          actions.className = "row-actions";
+          const tsBtn = document.createElement("button");
+          tsBtn.className = "btn sm success";
+          tsBtn.type = "button";
+          tsBtn.textContent = "▶ ТоррСервер";
+          tsBtn.title = "Сразу на проектор через TorrServer (без скачивания на диск)";
+          tsBtn.addEventListener("click", async () => {
+            const ctrl = getSelectedDlnaControlUrl();
+            if (!ctrl) { showToast("Сначала выберите DLNA-проектор в списке выше"); return; }
+            tsBtn.disabled = true;
+            try {
+              await api("/api/torrserver/cast", "POST", { control_url: ctrl, uri: it.uri, title: it.title });
+              showToast(`Через TorrServer на проектор: ${it.title}`);
+              loadTorrServerList(true);
+            } catch (err) {
+              showToast(`TorrServer: ${err.message}`);
+            } finally {
+              tsBtn.disabled = false;
+            }
+          });
           const dlBtn = document.createElement("button");
           dlBtn.className = "btn sm primary";
           dlBtn.type = "button";
@@ -2737,8 +2763,10 @@
               dlBtn.disabled = false;
             }
           });
+          actions.appendChild(tsBtn);
+          actions.appendChild(dlBtn);
           row.appendChild(main);
-          row.appendChild(dlBtn);
+          row.appendChild(actions);
           els.movieSearchResults.appendChild(row);
         }
       } catch (err) {
@@ -2768,6 +2796,77 @@
         showToast(`Торрент: ${err.message}`);
       } finally {
         els.addTorrentBtn.disabled = false;
+      }
+    });
+    async function loadTorrServerList(silent = false) {
+      if (!els.torrServerList) return;
+      try {
+        const res = await api("/api/torrserver/list");
+        els.torrServerList.replaceChildren();
+        const items = res.items || [];
+        if (!res.available || !items.length) return;
+        const hdr = document.createElement("div");
+        hdr.className = "sub";
+        hdr.textContent = `В TorrServer (${res.url}):`;
+        els.torrServerList.appendChild(hdr);
+        for (const it of items.slice(0, 8)) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = `⚡ ${it.title}`;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          meta.textContent = it.filename;
+          main.appendChild(title);
+          main.appendChild(meta);
+          const btn = document.createElement("button");
+          btn.className = "btn sm success";
+          btn.type = "button";
+          btn.textContent = "📺 На проектор";
+          btn.addEventListener("click", async () => {
+            const ctrl = getSelectedDlnaControlUrl();
+            if (!ctrl) { showToast("Сначала выберите DLNA-проектор в списке выше"); return; }
+            btn.disabled = true;
+            try {
+              await api("/api/torrserver/cast", "POST", {
+                control_url: ctrl,
+                stream_url: it.stream_url,
+                title: it.title,
+                mime: it.mime,
+              });
+              showToast(`Через TorrServer на проектор: ${it.title}`);
+            } catch (err) {
+              showToast(`TorrServer: ${err.message}`);
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          row.appendChild(main);
+          row.appendChild(btn);
+          els.torrServerList.appendChild(row);
+        }
+      } catch (err) {
+        if (!silent) showToast(`TorrServer: ${err.message}`);
+      }
+    }
+    els.castTorrServerBtn.addEventListener("click", async () => {
+      const uri = els.torrentUriInput.value.trim();
+      if (!uri) { showToast("Вставьте magnet-ссылку или URL .torrent"); return; }
+      const ctrl = getSelectedDlnaControlUrl();
+      if (!ctrl) { showToast("Сначала выберите DLNA-проектор в списке выше"); return; }
+      els.castTorrServerBtn.disabled = true;
+      try {
+        await api("/api/torrserver/cast", "POST", { control_url: ctrl, uri });
+        els.torrentUriInput.value = "";
+        showToast("Запущено на проектор через TorrServer");
+        loadTorrServerList(true);
+      } catch (err) {
+        showToast(`TorrServer: ${err.message}`);
+      } finally {
+        els.castTorrServerBtn.disabled = false;
       }
     });
     for (const b of document.querySelectorAll(".js-dlna-ctrl")) {
