@@ -617,7 +617,9 @@
       <div class="card" id="moviesCard">
         <div class="card-title">
           <span>Кино и DLNA-проектор <span id="dlnaCountBadge" class="badge">0</span></span>
-          <div class="row-actions">
+          <div class="row-actions" style="flex-wrap:wrap;">
+            <a href="/lampa/" target="_blank" class="btn sm primary">🍿 Каталог Lampa</a>
+            <a id="jackettLink" href="#" target="_blank" class="btn sm">Jackett (:9117)</a>
             <button id="scanDlnaBtn" class="btn sm" type="button">Найти проектор</button>
             <button id="reloadMoviesBtn" class="btn sm" type="button">Обновить</button>
           </div>
@@ -630,7 +632,13 @@
           <button class="btn sm js-dlna-ctrl" data-act="pause" type="button" title="Пауза">⏸</button>
           <button class="btn sm danger js-dlna-ctrl" data-act="stop" type="button" title="Стоп">⏹</button>
         </div>
-        <div class="sub">Скачать фильм на /mnt/nvme/Movies (magnet-ссылка или .torrent URL)</div>
+        <div class="sub">Поиск фильма по каталогу (трекеры из Jackett → скачивание на /mnt/nvme/Movies)</div>
+        <div class="row-actions">
+          <input id="movieSearchInput" class="input-text" style="flex:1;" type="text" placeholder="Название фильма (например, Дюна 2021)..." />
+          <button id="movieSearchBtn" class="btn sm primary" type="button">🔎 Найти</button>
+        </div>
+        <div id="movieSearchResults" class="list"></div>
+        <div class="sub">Или вставьте magnet-ссылку / .torrent URL вручную</div>
         <div class="row-actions">
           <input id="torrentUriInput" class="input-text" style="flex:1;" type="text" placeholder="magnet:?xt=urn:btih:... или https://.../film.torrent" />
           <button id="addTorrentBtn" class="btn sm primary" type="button">⬇ Скачать</button>
@@ -931,6 +939,10 @@
       sleepCancelBtn: document.getElementById("sleepCancelBtn"),
       sleepOffAmpToggle: document.getElementById("sleepOffAmpToggle"),
       dlnaCountBadge: document.getElementById("dlnaCountBadge"),
+      jackettLink: document.getElementById("jackettLink"),
+      movieSearchInput: document.getElementById("movieSearchInput"),
+      movieSearchBtn: document.getElementById("movieSearchBtn"),
+      movieSearchResults: document.getElementById("movieSearchResults"),
       scanDlnaBtn: document.getElementById("scanDlnaBtn"),
       reloadMoviesBtn: document.getElementById("reloadMoviesBtn"),
       dlnaRendererSelect: document.getElementById("dlnaRendererSelect"),
@@ -946,6 +958,7 @@
 
     els.grabberLink.href = `${location.protocol}//${location.hostname}:8090`;
     els.navidromeLink.href = `${location.protocol}//${location.hostname}:4533`;
+    if (els.jackettLink) els.jackettLink.href = `${location.protocol}//${location.hostname}:9117`;
 
     const SOURCE_NAMES = {
       bluetooth: "Bluetooth",
@@ -2671,6 +2684,74 @@
     }
 
     els.scanDlnaBtn.addEventListener("click", () => loadDlnaRenderers(true));
+    async function searchMoviesCatalog() {
+      const q = els.movieSearchInput.value.trim();
+      if (!q) { showToast("Введите название фильма"); return; }
+      els.movieSearchBtn.disabled = true;
+      els.movieSearchResults.replaceChildren();
+      const loading = document.createElement("div");
+      loading.className = "sub";
+      loading.textContent = "Поиск по трекерам Jackett…";
+      els.movieSearchResults.appendChild(loading);
+      try {
+        const res = await api(`/api/movies/search?q=${encodeURIComponent(q)}`);
+        els.movieSearchResults.replaceChildren();
+        const items = res.results || [];
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.className = "sub";
+          empty.textContent = res.error
+            ? `${res.error} — проверьте, что в Jackett (:9117) добавлены трекеры`
+            : "Ничего не найдено (проверьте подключённые трекеры в Jackett :9117)";
+          els.movieSearchResults.appendChild(empty);
+          return;
+        }
+        for (const it of items.slice(0, 15)) {
+          const row = document.createElement("div");
+          row.className = "item";
+          const main = document.createElement("div");
+          main.className = "item-main";
+          const title = document.createElement("div");
+          title.className = "item-title";
+          title.textContent = it.title;
+          const meta = document.createElement("div");
+          meta.className = "item-meta";
+          const sz = it.size_gb >= 1 ? `${it.size_gb} ГБ` : `${it.size_mb} МБ`;
+          meta.textContent = [it.tracker, sz, `сиды: ${it.seeders}`].filter(Boolean).join(" · ");
+          main.appendChild(title);
+          main.appendChild(meta);
+
+          const dlBtn = document.createElement("button");
+          dlBtn.className = "btn sm primary";
+          dlBtn.type = "button";
+          dlBtn.textContent = "⬇ Скачать";
+          dlBtn.addEventListener("click", async () => {
+            dlBtn.disabled = true;
+            try {
+              await api("/api/torrents/add", "POST", { uri: it.uri });
+              showToast(`Добавлено в загрузку: ${it.title}`);
+              loadTorrents(true);
+            } catch (err) {
+              showToast(`Ошибка: ${err.message}`);
+            } finally {
+              dlBtn.disabled = false;
+            }
+          });
+          row.appendChild(main);
+          row.appendChild(dlBtn);
+          els.movieSearchResults.appendChild(row);
+        }
+      } catch (err) {
+        els.movieSearchResults.replaceChildren();
+        showToast(`Поиск: ${err.message}`);
+      } finally {
+        els.movieSearchBtn.disabled = false;
+      }
+    }
+    els.movieSearchBtn.addEventListener("click", searchMoviesCatalog);
+    els.movieSearchInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); searchMoviesCatalog(); }
+    });
     els.dlnaRendererSelect.addEventListener("change", () => localStorage.setItem("hifi_dlna_ctrl", els.dlnaRendererSelect.value));
     els.reloadMoviesBtn.addEventListener("click", () => { loadMovies(currentMoviesPath); loadTorrents(true); });
     els.moviesUpBtn.addEventListener("click", () => { if (moviesParentPath !== null) loadMovies(moviesParentPath); });

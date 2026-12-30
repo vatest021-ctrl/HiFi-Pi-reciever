@@ -1,0 +1,19 @@
+[Unit]
+Description=Jackett Torrent Indexer (:9117)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+Nice=15
+IOSchedulingClass=idle
+CPUQuota=150%
+Environment=XDG_CONFIG_HOME=/home/v/.config
+WorkingDirectory=/opt/Jackett
+ExecStart=/opt/Jackett/jackett --NoRestart --DataFolder /home/v/.config/Jackett --Port 9117
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

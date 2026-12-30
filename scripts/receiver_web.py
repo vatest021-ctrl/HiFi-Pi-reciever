@@ -12,6 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gzip
 import json
 import logging
+import mimetypes
 import os
 import re
 import shutil
@@ -39,6 +40,8 @@ RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
 MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
 MOVIES_DIR = os.environ.get("HIFI_MOVIES_DIR", "/mnt/nvme/Movies")
 TRANSMISSION_RPC_URL = os.environ.get("TRANSMISSION_RPC_URL", "http://127.0.0.1:9091/transmission/rpc")
+JACKETT_URL = os.environ.get("JACKETT_URL", "http://127.0.0.1:9117").rstrip("/")
+LAMPA_DIR = os.environ.get("HIFI_LAMPA_DIR", "/usr/local/share/hifi-receiver/lampa")
 EQ_CONF_PATH = os.environ.get(
     "HIFI_EQ_CONF_PATH",
     os.path.expanduser("~/.config/pipewire/pipewire.conf.d/20-hifi-eq.conf"),
@@ -144,6 +147,7 @@ ALLOWED_USER_SERVICES = (
     "receiver-web",
     "smarthome-bridge",
     "navidrome",
+    "jackett",
     "shairport-sync",
     "go-librespot",
     "gmediarender",
@@ -1505,6 +1509,8 @@ def make_web_handler(
     music_dir=MUSIC_DIR,
     movies_dir=MOVIES_DIR,
     transmission_rpc_url=TRANSMISSION_RPC_URL,
+    jackett_url=JACKETT_URL,
+    lampa_dir=LAMPA_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
@@ -1835,6 +1841,51 @@ def make_web_handler(
                 return
             if path in ("/now-playing", "/now-playing.html"):
                 self._serve_html("now-playing.html")
+                return
+            if path == "/lampa":
+                self.send_response(302)
+                self.send_header("Location", "/lampa/")
+                self.end_headers()
+                return
+            if path.startswith("/lampa/"):
+                if not lampa_dir or not os.path.isdir(lampa_dir):
+                    self._send_json(404, {"ok": False, "error": "Lampa UI not installed"})
+                    return
+                rel_asset = path[len("/lampa/"):] or "index.html"
+                try:
+                    _root, full_asset, _norm = _safe_subpath(lampa_dir, rel_asset)
+                except ValueError as exc:
+                    self._send_json(400, {"ok": False, "error": str(exc)})
+                    return
+                if os.path.isdir(full_asset):
+                    full_asset = os.path.join(full_asset, "index.html")
+                if not os.path.isfile(full_asset):
+                    self._send_json(404, {"ok": False, "error": "Asset not found"})
+                    return
+                ctype, _enc = mimetypes.guess_type(full_asset)
+                ctype = ctype or "application/octet-stream"
+                if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
+                    ctype = f"{ctype}; charset=utf-8"
+                with open(full_asset, "rb") as fh:
+                    raw = fh.read()
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "public, max-age=3600")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+                return
+            if path == "/api/movies/search":
+                if dlna_mod is None:
+                    self._send_json(503, {"ok": False, "error": "DLNA module not available"})
+                    return
+                params = urllib.parse.parse_qs(query_str)
+                q = (params.get("q") or [""])[0].strip()
+                if not q:
+                    self._send_json(400, {"ok": False, "error": "Empty search query"})
+                    return
+                res = dlna_mod.search_jackett(q, jackett_url=jackett_url)
+                self._send_json(200, res)
                 return
             if path == "/api/artwork":
                 self._serve_artwork(query_str)
@@ -2312,6 +2363,8 @@ def create_server(
     music_dir=MUSIC_DIR,
     movies_dir=MOVIES_DIR,
     transmission_rpc_url=TRANSMISSION_RPC_URL,
+    jackett_url=JACKETT_URL,
+    lampa_dir=LAMPA_DIR,
     eq_prefs_path=EQ_PREFS_PATH,
     eq_conf_path=EQ_CONF_PATH,
     radio_stats_path=RADIO_STATS_PATH,
@@ -2334,6 +2387,8 @@ def create_server(
         music_dir=music_dir,
         movies_dir=movies_dir,
         transmission_rpc_url=transmission_rpc_url,
+        jackett_url=jackett_url,
+        lampa_dir=lampa_dir,
         eq_prefs_path=eq_prefs_path,
         eq_conf_path=eq_conf_path,
         radio_stats_path=radio_stats_path,

@@ -188,6 +188,8 @@ class DlnaMoviesTests(unittest.TestCase):
             self.assertIn("moviesCard", html)
             self.assertIn("dlnaRendererSelect", html)
             self.assertIn("torrentUriInput", html)
+            self.assertIn("movieSearchInput", html)
+            self.assertIn("/lampa/", html)
         finally:
             web_srv.shutdown()
             web_srv.server_close()
@@ -195,6 +197,91 @@ class DlnaMoviesTests(unittest.TestCase):
             arb_srv.server_close()
             soap_srv.shutdown()
             soap_srv.server_close()
+
+    def test_jackett_search_and_lampa_static_route(self):
+        lampa_dir = os.path.join(self.tmpdir.name, "lampa")
+        os.makedirs(lampa_dir, exist_ok=True)
+        with open(os.path.join(lampa_dir, "index.html"), "w", encoding="utf-8") as fh:
+            fh.write("<html><body>Lampa OK</body></html>")
+
+        class FakeJackett(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                payload = {
+                    "Results": [
+                        {
+                            "Title": "Dune 2021 1080p",
+                            "Tracker": "Rutor",
+                            "Size": 10 * 1024 ** 3,
+                            "Seeders": 120,
+                            "Peers": 15,
+                            "MagnetUri": "magnet:?xt=urn:btih:dune1080",
+                        },
+                        {
+                            "Title": "Dune 2021 4K HDR",
+                            "Tracker": "Kinozal",
+                            "Size": 25 * 1024 ** 3,
+                            "Seeders": 250,
+                            "Peers": 30,
+                            "MagnetUri": "magnet:?xt=urn:btih:dune4k",
+                        },
+                    ]
+                }
+                raw = json.dumps(payload).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        j_srv = ThreadingHTTPServer(("127.0.0.1", 0), FakeJackett)
+        threading.Thread(target=j_srv.serve_forever, daemon=True).start()
+        j_url = f"http://127.0.0.1:{j_srv.server_address[1]}"
+
+        orig_key = os.environ.get("JACKETT_API_KEY")
+        os.environ["JACKETT_API_KEY"] = "testkey"
+
+        arbiter = FakeArbiter(os.path.join(self.tmpdir.name, "prefs_j.json"))
+        arb_srv = aa.start_http_server(arbiter, host="127.0.0.1", port=0)
+        arb_url = f"http://127.0.0.1:{arb_srv.server_address[1]}"
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            jackett_url=j_url,
+            lampa_dir=lampa_dir,
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_srv.server_address[1]}"
+
+        try:
+            code, res = _http_req(f"{web_url}/api/movies/search?q=Dune")
+            self.assertEqual(code, 200)
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["count"], 2)
+            # Sorted by seeders descending
+            self.assertEqual(res["results"][0]["title"], "Dune 2021 4K HDR")
+            self.assertEqual(res["results"][0]["size_gb"], 25.0)
+
+            code, lampa_html = _http_req(f"{web_url}/lampa/")
+            self.assertEqual(code, 200)
+            self.assertIn("Lampa OK", lampa_html)
+            self.assertIn("jackett", rw.ALLOWED_USER_SERVICES)
+        finally:
+            if orig_key is None:
+                os.environ.pop("JACKETT_API_KEY", None)
+            else:
+                os.environ["JACKETT_API_KEY"] = orig_key
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+            j_srv.shutdown()
+            j_srv.server_close()
 
 
 if __name__ == "__main__":

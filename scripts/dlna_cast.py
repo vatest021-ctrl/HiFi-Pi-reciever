@@ -443,3 +443,78 @@ class TransmissionClient:
         else:
             raise ValueError(f"Unsupported torrent action: {action}")
         return {"ok": True, "id": tid, "action": act}
+
+
+def load_jackett_api_key(config_path: Optional[str] = None) -> str:
+    env_key = os.environ.get("JACKETT_API_KEY", "").strip()
+    if env_key:
+        return env_key
+    candidates = [config_path] if config_path else [
+        os.path.expanduser("~/.config/Jackett/ServerConfig.json"),
+        "/home/v/.config/Jackett/ServerConfig.json",
+    ]
+    for path in candidates:
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                data = json.load(fh)
+            key = str(data.get("APIKey") or "").strip()
+            if key:
+                return key
+        except Exception:
+            pass
+    return ""
+
+
+def search_jackett(
+    query: str,
+    jackett_url: str = "http://127.0.0.1:9117",
+    api_key: Optional[str] = None,
+    limit: int = 25,
+    timeout: float = 12.0,
+) -> Dict:
+    q = (query or "").strip()
+    if not q:
+        raise ValueError("Empty search query")
+    key = (api_key if api_key is not None else load_jackett_api_key()).strip()
+    if not key:
+        return {"ok": False, "error": "Jackett API key not found", "results": [], "configured": False}
+
+    base = jackett_url.rstrip("/")
+    params = urllib.parse.urlencode({"apikey": key, "Query": q})
+    url = f"{base}/api/v2.0/indexers/all/results?{params}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    except Exception as exc:
+        return {"ok": False, "error": f"Jackett error: {exc}", "results": [], "configured": True}
+
+    raw_items = data.get("Results") or []
+    results = []
+    for it in raw_items:
+        dl_uri = str(it.get("MagnetUri") or it.get("Link") or "").strip()
+        if not dl_uri:
+            continue
+        size_bytes = int(it.get("Size") or 0)
+        results.append(
+            {
+                "title": str(it.get("Title") or "Untitled").strip(),
+                "tracker": str(it.get("Tracker") or "").strip(),
+                "size_mb": round(size_bytes / (1024 * 1024), 1) if size_bytes > 0 else 0.0,
+                "size_gb": round(size_bytes / (1024 ** 3), 2) if size_bytes > 0 else 0.0,
+                "seeders": int(it.get("Seeders") or 0),
+                "peers": int(it.get("Peers") or 0),
+                "uri": dl_uri,
+                "is_magnet": dl_uri.startswith("magnet:"),
+                "publish_date": str(it.get("PublishDate") or "")[:10],
+            }
+        )
+    results.sort(key=lambda r: (r["seeders"], r["size_mb"]), reverse=True)
+    return {
+        "ok": True,
+        "configured": True,
+        "query": q,
+        "count": len(results),
+        "results": results[:limit],
+    }
