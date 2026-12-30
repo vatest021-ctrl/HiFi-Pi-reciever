@@ -33,8 +33,9 @@ hdmi_connected() {
 case "$1" in
   auto)
     if hdmi_connected; then
-      systemctl stop sddm kodi-gbm 2>/dev/null || true
-      systemctl start aerials-player
+      save_last_gui plasma
+      systemctl stop kodi-gbm aerials-player 2>/dev/null || true
+      systemctl start sddm
     else
       systemctl stop aerials-player kodi-gbm sddm 2>/dev/null || true
     fi

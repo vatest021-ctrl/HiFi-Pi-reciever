@@ -1,5 +1,5 @@
 [Unit]
-Description=Start Hardware Aerials (rkvdec + NVMe) only if an HDMI display is connected
+Description=Start KDE Plasma (SDDM) only if an HDMI display is connected
 After=systemd-user-sessions.service mnt-nvme.mount sound.target
 Wants=mnt-nvme.mount
 
