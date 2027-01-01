@@ -1,4 +1,8 @@
-# HiFi Audio Receiver — Orange Pi 3B v2.1
+# PI-HiFi-Receiver — Orange Pi 3B v2.1 Hi-Fi audio receiver / streamer
+
+> **Keywords:** Orange Pi 3B, Raspberry Pi alternative, RK3566, Armbian, Hi-Fi network audio streamer, Bluetooth A2DP sink (LDAC, aptX), AirPlay 2 receiver, Spotify Connect, DLNA/UPnP renderer, internet radio, Navidrome, PipeWire, Home Assistant, MQTT, Kodi, web remote control.
+>
+> Works on other Rockchip/ARM SBCs with Armbian too (Raspberry Pi, Orange Pi 5, Radxa) after adjusting the device tree overlay and ALSA mixer.
 
 Безакцептный беспроводной аудиоприёмник (без экрана и клавиатуры) для стереоусилителя на базе **Orange Pi 3B v2.1** (RK3566, Ampak AP6256, аудиокодек Analog RK809).
 
