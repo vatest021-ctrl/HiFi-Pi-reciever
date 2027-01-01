@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>HiFi-Receiver — Сейчас играет</title>
   <style>
     :root {
@@ -16,6 +16,10 @@
       --green: #22c55e;
     }
     * { box-sizing: border-box; }
+    :focus-visible { outline: 3px solid #7dd3fc; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition-duration: 0.001ms !important; animation-duration: 0.001ms !important; }
+    }
     html, body {
       margin: 0;
       padding: 0;
@@ -589,6 +593,10 @@
 
     async function api(url, method = "GET", body = null) {
       const opts = { method, headers: {} };
+      try {
+        const token = localStorage.getItem("hifi_api_token") || "";
+        if (token) opts.headers["Authorization"] = `Bearer ${token}`;
+      } catch (_e) {}
       if (body !== null) {
         opts.headers["Content-Type"] = "application/json";
         opts.body = JSON.stringify(body);
