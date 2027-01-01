@@ -997,20 +997,28 @@ def list_music_dir(music_dir=MUSIC_DIR, rel_path=""):
         full = os.path.join(target, name)
         rel_item = name if not norm_rel else os.path.join(norm_rel, name)
         if os.path.isdir(full):
-            dirs.append({"name": name, "rel_path": rel_item})
+            try:
+                dir_mtime = os.path.getmtime(full)
+            except OSError:
+                dir_mtime = 0.0
+            dirs.append({"name": name, "rel_path": rel_item, "mtime": dir_mtime})
         elif os.path.isfile(full):
             ext = os.path.splitext(name)[1].lower()
             if ext in AUDIO_FILE_EXTS:
                 try:
-                    sz = round(os.path.getsize(full) / (1024 * 1024), 1)
+                    st = os.stat(full)
+                    sz = round(st.st_size / (1024 * 1024), 1)
+                    mtime = st.st_mtime
                 except OSError:
                     sz = 0.0
+                    mtime = 0.0
                 files.append(
                     {
                         "name": name,
                         "rel_path": rel_item,
                         "ext": ext.lstrip("."),
                         "size_mb": sz,
+                        "mtime": mtime,
                         "streamable": ext in STREAMABLE_AUDIO_EXTS,
                     }
                 )

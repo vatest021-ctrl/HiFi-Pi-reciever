@@ -862,7 +862,14 @@
         <div id="torrentsList" class="list"></div>
         <div class="card-title" style="margin-top:6px;">
           <span class="sub" id="moviesBreadcrumb">/mnt/nvme/Movies</span>
-          <button id="moviesUpBtn" class="btn sm" type="button" disabled>← Наверх</button>
+          <div class="row-actions" style="flex-wrap:wrap;">
+            <select id="moviesSortSelect" class="input-text" style="width:auto; min-width:140px; padding:4px 8px; font-size:12px;" aria-label="Сортировка фильмов">
+              <option value="name">По имени</option>
+              <option value="date_desc">Сначала новые</option>
+              <option value="date_asc">Сначала старые</option>
+            </select>
+            <button id="moviesUpBtn" class="btn sm" type="button" disabled>← Наверх</button>
+          </div>
         </div>
         <div id="moviesList" class="list"></div>
       </div>
@@ -880,7 +887,12 @@
       <div class="card">
         <div class="card-title">
           <span>Музыка на диске (/mnt/nvme)</span>
-          <div class="row-actions">
+          <div class="row-actions" style="flex-wrap:wrap;">
+            <select id="filesSortSelect" class="input-text" style="width:auto; min-width:140px; padding:4px 8px; font-size:12px;" aria-label="Сортировка музыки">
+              <option value="name">По имени</option>
+              <option value="date_desc">Сначала новые</option>
+              <option value="date_asc">Сначала старые</option>
+            </select>
             <button id="filesUpBtn" class="btn sm" disabled>← Наверх</button>
             <button id="reloadFilesBtn" class="btn sm">Обновить</button>
           </div>
@@ -1192,8 +1204,10 @@
       torrServerList: document.getElementById("torrServerList"),
       torrentsList: document.getElementById("torrentsList"),
       moviesBreadcrumb: document.getElementById("moviesBreadcrumb"),
+      moviesSortSelect: document.getElementById("moviesSortSelect"),
       moviesUpBtn: document.getElementById("moviesUpBtn"),
       moviesList: document.getElementById("moviesList"),
+      filesSortSelect: document.getElementById("filesSortSelect"),
       webAudio: document.getElementById("webAudio"),
       toast: document.getElementById("toast"),
       themeToggle: document.getElementById("themeToggle"),
@@ -2671,6 +2685,54 @@
       showToast("QR для Wi-Fi обновлён");
     });
 
+    function formatShortDate(mtime) {
+      const ts = Number(mtime || 0);
+      if (!ts || ts <= 0) return "";
+      const d = new Date(ts * 1000);
+      if (Number.isNaN(d.getTime())) return "";
+      const dd = String(d.getDate()).padStart(2, "0");
+      const mm = String(d.getMonth() + 1).padStart(2, "0");
+      return `${dd}.${mm}.${d.getFullYear()}`;
+    }
+
+    function sortEntriesByMode(items, mode) {
+      const arr = [...(items || [])];
+      if (mode === "date_desc") {
+        arr.sort((a, b) => (Number(b.mtime || 0) - Number(a.mtime || 0)) || String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
+      } else if (mode === "date_asc") {
+        arr.sort((a, b) => (Number(a.mtime || 0) - Number(b.mtime || 0)) || String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
+      } else {
+        arr.sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { sensitivity: "base" }));
+      }
+      return arr;
+    }
+
+    if (els.filesSortSelect) {
+      try {
+        const savedFilesSort = localStorage.getItem("hifi_files_sort");
+        if (savedFilesSort && ["name", "date_desc", "date_asc"].includes(savedFilesSort)) {
+          els.filesSortSelect.value = savedFilesSort;
+        }
+      } catch (_) {}
+      els.filesSortSelect.addEventListener("change", () => {
+        try { localStorage.setItem("hifi_files_sort", els.filesSortSelect.value); } catch (_) {}
+        loadFiles(currentFilesPath);
+      });
+    }
+
+    if (els.moviesSortSelect) {
+      try {
+        const savedMoviesSort = localStorage.getItem("hifi_movies_sort");
+        if (savedMoviesSort && ["name", "date_desc", "date_asc"].includes(savedMoviesSort)) {
+          els.moviesSortSelect.value = savedMoviesSort;
+        }
+      } catch (_) {}
+      els.moviesSortSelect.addEventListener("change", () => {
+        try { localStorage.setItem("hifi_movies_sort", els.moviesSortSelect.value); } catch (_) {}
+        loadMovies(currentMoviesPath);
+      });
+    }
+
     // NVMe File Browser & Kodi Queue
     async function loadFiles(relPath = "") {
       try {
@@ -2687,14 +2749,17 @@
           els.filesList.appendChild(empty);
           return;
         }
-        if ((r.dirs || []).length === 0 && (r.files || []).length === 0) {
+        const filesSortMode = els.filesSortSelect ? els.filesSortSelect.value : "name";
+        const sortedDirs = sortEntriesByMode(r.dirs || [], filesSortMode);
+        const sortedFiles = sortEntriesByMode(r.files || [], filesSortMode);
+        if (sortedDirs.length === 0 && sortedFiles.length === 0) {
           const empty = document.createElement("div");
           empty.className = "sub";
           empty.textContent = "Папка пуста";
           els.filesList.appendChild(empty);
           return;
         }
-        for (const d of r.dirs || []) {
+        for (const d of sortedDirs) {
           const row = document.createElement("div");
           row.className = "item";
           const main = document.createElement("div");
@@ -2704,6 +2769,13 @@
           title.className = "item-title";
           title.textContent = `📁 ${d.name}`;
           main.appendChild(title);
+          const dDate = formatShortDate(d.mtime);
+          if (dDate) {
+            const dMeta = document.createElement("div");
+            dMeta.className = "item-meta";
+            dMeta.textContent = dDate;
+            main.appendChild(dMeta);
+          }
           main.addEventListener("click", () => loadFiles(d.rel_path));
           const actions = document.createElement("div");
           actions.className = "row-actions";
@@ -2734,10 +2806,10 @@
           row.appendChild(actions);
           els.filesList.appendChild(row);
         }
-        const streamableFiles = (r.files || []).filter(
+        const streamableFiles = sortedFiles.filter(
           (item) => item.streamable !== false && !["m3u", "m3u8"].includes((item.ext || "").toLowerCase())
         );
-        for (const f of r.files || []) {
+        for (const f of sortedFiles) {
           const row = document.createElement("div");
           row.className = "item";
           const main = document.createElement("div");
@@ -2747,7 +2819,8 @@
           title.textContent = `🎵 ${f.name}`;
           const meta = document.createElement("div");
           meta.className = "item-meta";
-          meta.textContent = `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
+          const fDate = formatShortDate(f.mtime);
+          meta.textContent = fDate ? `${f.ext.toUpperCase()} · ${f.size_mb} МБ · ${fDate}` : `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
           main.appendChild(title);
           main.appendChild(meta);
           const actions = document.createElement("div");
@@ -3051,14 +3124,17 @@
           els.moviesList.appendChild(empty);
           return;
         }
-        if ((r.dirs || []).length === 0 && (r.files || []).length === 0) {
+        const moviesSortMode = els.moviesSortSelect ? els.moviesSortSelect.value : "name";
+        const sortedMovieDirs = sortEntriesByMode(r.dirs || [], moviesSortMode);
+        const sortedMovieFiles = sortEntriesByMode(r.files || [], moviesSortMode);
+        if (sortedMovieDirs.length === 0 && sortedMovieFiles.length === 0) {
           const empty = document.createElement("div");
           empty.className = "sub";
           empty.textContent = "Фильмов пока нет — добавьте magnet-ссылку выше";
           els.moviesList.appendChild(empty);
           return;
         }
-        for (const d of r.dirs || []) {
+        for (const d of sortedMovieDirs) {
           const row = document.createElement("div");
           row.className = "item";
           const main = document.createElement("div");
@@ -3068,11 +3144,18 @@
           title.className = "item-title";
           title.textContent = `📁 ${d.name}`;
           main.appendChild(title);
+          const dDate = formatShortDate(d.mtime);
+          if (dDate) {
+            const dMeta = document.createElement("div");
+            dMeta.className = "item-meta";
+            dMeta.textContent = dDate;
+            main.appendChild(dMeta);
+          }
           main.addEventListener("click", () => loadMovies(d.rel_path));
           row.appendChild(main);
           els.moviesList.appendChild(row);
         }
-        for (const f of r.files || []) {
+        for (const f of sortedMovieFiles) {
           const row = document.createElement("div");
           row.className = "item";
           const main = document.createElement("div");
@@ -3082,7 +3165,8 @@
           title.textContent = `🎬 ${f.name}`;
           const meta = document.createElement("div");
           meta.className = "item-meta";
-          meta.textContent = `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
+          const fDate = formatShortDate(f.mtime);
+          meta.textContent = fDate ? `${f.ext.toUpperCase()} · ${f.size_mb} МБ · ${fDate}` : `${f.ext.toUpperCase()} · ${f.size_mb} МБ`;
           main.appendChild(title);
           main.appendChild(meta);
 

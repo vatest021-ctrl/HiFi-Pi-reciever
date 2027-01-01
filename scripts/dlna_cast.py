@@ -70,15 +70,21 @@ def list_movies_dir(movies_dir: str, rel_path: str = "") -> Dict:
         full = os.path.join(target, name)
         rel_item = name if not norm_rel else os.path.join(norm_rel, name)
         if os.path.isdir(full):
-            dirs.append({"name": name, "rel_path": rel_item})
+            try:
+                dir_mtime = os.path.getmtime(full)
+            except OSError:
+                dir_mtime = 0.0
+            dirs.append({"name": name, "rel_path": rel_item, "mtime": dir_mtime})
         elif os.path.isfile(full):
             ext = os.path.splitext(name)[1].lower()
             if ext in VIDEO_FILE_EXTS:
                 try:
                     st = os.stat(full)
                     sz_mb = round(st.st_size / (1024 * 1024), 1)
+                    mtime = st.st_mtime
                 except OSError:
                     sz_mb = 0.0
+                    mtime = 0.0
                 files.append(
                     {
                         "name": name,
@@ -86,6 +92,7 @@ def list_movies_dir(movies_dir: str, rel_path: str = "") -> Dict:
                         "ext": ext.lstrip("."),
                         "mime": video_mime_type(name),
                         "size_mb": sz_mb,
+                        "mtime": mtime,
                     }
                 )
     return {
