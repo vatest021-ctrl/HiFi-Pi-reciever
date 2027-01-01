@@ -1571,19 +1571,20 @@ def make_web_handler(
             body = self.rfile.read(length).decode("utf-8", errors="replace")
             return json.loads(body) if body.strip() else {}
 
-        def _serve_html(self, filename):
+        def _serve_html(self, filename, content_type="text/html; charset=utf-8", cache_control="no-store", head_only=False):
             html_path = os.path.join(resolved_dir, filename)
             try:
                 with open(html_path, "rb") as fh:
                     raw = fh.read()
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Type", content_type)
+                self.send_header("Cache-Control", cache_control)
                 self.send_header("Content-Length", str(len(raw)))
                 self.end_headers()
-                self.wfile.write(raw)
+                if not head_only:
+                    self.wfile.write(raw)
             except FileNotFoundError:
-                self._send_json(404, {"error": f"UI not found at {html_path}"})
+                self._send_json(404, {"error": f"UI not found at {html_path}"}, head_only=head_only)
 
         def _terminate_proc(self, proc):
             if proc is None:
@@ -1837,6 +1838,9 @@ def make_web_handler(
             if path == "/health":
                 self._send_json(200, {"ok": True}, head_only=True)
                 return
+            if path == "/i18n.js":
+                self._serve_html("i18n.js", content_type="application/javascript; charset=utf-8", cache_control="no-cache", head_only=True)
+                return
             self._send_json(404, {"error": "Not found"}, head_only=True)
 
         def do_GET(self):
@@ -1848,6 +1852,9 @@ def make_web_handler(
                 return
             if path in ("/now-playing", "/now-playing.html"):
                 self._serve_html("now-playing.html")
+                return
+            if path == "/i18n.js":
+                self._serve_html("i18n.js", content_type="application/javascript; charset=utf-8", cache_control="no-cache")
                 return
             if path == "/lampa":
                 self.send_response(302)

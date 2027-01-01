@@ -2,6 +2,8 @@
 
 # 🔊 PI-HiFi-Receiver
 
+<img src="hero.png" width="100%" alt="PI-HiFi-Receiver — speakers, Orange Pi, and wireless connections">
+
 **Headless Hi-Fi сетевой аудиоресивер и домашний медиацентр на Orange Pi 3B (RK3566) — и других SBC с Armbian.**
 
 ### 🎧 Есть акустика и Pi? Значит, вы в одной установке от крутого ресивера.
@@ -11,6 +13,7 @@
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ интернет-радиостанций · Navidrome · веб-пульт · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](../LICENSE)
 ![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
 ![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
 
@@ -140,7 +143,7 @@ CI на каждый push проверяет синтаксис shell/Python и 
 
 ## Известные ограничения
 
-- Интерфейс веб-пульта пока **только на русском** (документация многоязычна); локализация интерфейса — желанный вклад.
+- Интерфейс веб-пульта поддерживает **русский и английский** (определяется автоматически по браузеру, переключатель `RU / EN` в шапке); переводы на другие языки приветствуются.
 - Проверялась только Orange Pi 3B **v2.1**; для других плат нужно править DT-оверлей и вызовы ALSA-микшера в `install.sh`.
 - Аппаратное декодирование видео (`rkvdec` / `kmssink`) зависит от сборки ядра Armbian.
-- Файл лицензии пока не добавлен — до выбора владельцем действуют все права автора по умолчанию.
+- Проект распространяется под лицензией [GNU General Public License v3.0](../LICENSE).

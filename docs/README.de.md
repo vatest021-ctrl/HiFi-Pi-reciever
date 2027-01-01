@@ -2,6 +2,8 @@
 
 # 🔊 PI-HiFi-Receiver
 
+<img src="hero.png" width="100%" alt="PI-HiFi-Receiver — speakers, Orange Pi, and wireless connections">
+
 **Headless-Hi-Fi-Netzwerk-Audioempfänger und Heim-Medienzentrale für den Orange Pi 3B (RK3566) – und andere Armbian-SBCs.**
 
 ### 🎧 Lautsprecher und einen Pi zur Hand? Dann bist du eine Installation von einem starken Receiver entfernt.
@@ -11,6 +13,7 @@ Aktivboxen oder irgendein Verstärker (Passivboxen brauchen einen) + ein Einplat
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · über 250 Internetradios · Navidrome · Web-Fernbedienung · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](../LICENSE)
 ![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
 ![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
 
@@ -140,7 +143,7 @@ Die CI prüft bei jedem Push die Shell-/Python-Syntax und führt alle Tests aus.
 
 ## Bekannte Einschränkungen
 
-- Die Oberfläche der Web-Fernbedienung ist derzeit **nur auf Russisch** (die Dokumentation ist mehrsprachig); Lokalisierungen der Oberfläche sind willkommen.
+- Die Oberfläche der Web-Fernbedienung unterstützt **Russisch und Englisch** (automatisch nach Browsersprache, `RU / EN`-Umschalter oben); weitere Sprachen sind willkommen.
 - Getestet ist nur der Orange Pi 3B **v2.1**; andere Boards erfordern Anpassungen am DT-Overlay und an den ALSA-Mixer-Aufrufen in `install.sh`.
 - Die Hardware-Videodekodierung (`rkvdec` / `kmssink`) hängt vom Armbian-Kernel-Build ab.
-- Es gibt noch keine Lizenzdatei – bis der Eigentümer eine wählt, gelten standardmäßig alle Rechte als vorbehalten.
+- Lizenziert unter der [GNU General Public License v3.0](../LICENSE).

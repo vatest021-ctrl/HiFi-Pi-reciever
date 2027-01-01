@@ -2,6 +2,8 @@
 
 # 🔊 PI-HiFi-Receiver
 
+<img src="hero.png" width="100%" alt="PI-HiFi-Receiver — speakers, Orange Pi, and wireless connections">
+
 **Receptor de audio Hi-Fi en red «headless» y centro multimedia doméstico para Orange Pi 3B (RK3566), y otras SBC con Armbian.**
 
 ### 🎧 ¿Tienes altavoces y una Pi? Estás a una instalación de un gran receptor.
@@ -11,6 +13,7 @@ Altavoces activos o cualquier amplificador (los pasivos lo necesitan) + una plac
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · más de 250 radios de Internet · Navidrome · mando web · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](../LICENSE)
 ![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
 ![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
 
@@ -140,7 +143,7 @@ La CI comprueba la sintaxis de shell/Python y ejecuta todas las pruebas en cada 
 
 ## Limitaciones conocidas
 
-- La interfaz del mando web está por ahora **solo en ruso** (la documentación es multilingüe); se agradece la localización de la interfaz.
+- La interfaz del mando web ahora admite **ruso e inglés** (detección automática según el navegador y selector `RU / EN` en la cabecera); se agradecen más idiomas.
 - Solo se ha probado la Orange Pi 3B **v2.1**; otras placas requieren ajustar el overlay DT y las llamadas al mezclador ALSA de `install.sh`.
 - La decodificación de vídeo por hardware (`rkvdec` / `kmssink`) depende de la compilación del kernel de Armbian.
-- Aún no hay archivo de licencia: hasta que el propietario elija una, se reservan todos los derechos por defecto.
+- Licenciado bajo la [GNU General Public License v3.0](../LICENSE).

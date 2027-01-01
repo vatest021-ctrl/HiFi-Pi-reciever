@@ -154,6 +154,7 @@ sudo -u "${AUDIO_USER}" "${AUDIO_HOME}/.local/share/music-grabber/venv/bin/pip" 
   -r "${AUDIO_HOME}/.local/share/music-grabber/requirements.txt" || true
 install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
 install -m 0644 "${SCRIPT_DIR}/web/now-playing.html" /usr/local/share/hifi-receiver/web/now-playing.html
+install -m 0644 "${SCRIPT_DIR}/web/i18n.js" /usr/local/share/hifi-receiver/web/i18n.js
 install -m 0644 "${SCRIPT_DIR}/config/smarthome/config.example.json" /etc/hifi-receiver/smarthome.example.json
 install -m 0644 "${SCRIPT_DIR}/config/receiver.env.example" /etc/hifi-receiver/receiver.env.example
 if [[ ! -f "${AUDIO_HOME}/.config/hifi-receiver/smarthome.json" ]]; then

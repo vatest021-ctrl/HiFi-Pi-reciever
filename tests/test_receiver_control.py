@@ -339,6 +339,40 @@ class ReceiverControlTests(unittest.TestCase):
         self.assertIn("hifi_api_token", html)
         self.assertIn("Authorization", html)
         self.assertIn("hifi_api_token", np_html)
+        # i18n switcher and script
+        self.assertIn("langSelect", html)
+        self.assertIn("/i18n.js", html)
+        self.assertIn("langSelect", np_html)
+        self.assertIn("/i18n.js", np_html)
+        i18n_path = os.path.join(WEB_DIR, "i18n.js")
+        self.assertTrue(os.path.isfile(i18n_path))
+        # License and hero image
+        repo_root = os.path.abspath(os.path.join(WEB_DIR, ".."))
+        self.assertTrue(os.path.isfile(os.path.join(repo_root, "LICENSE")))
+        self.assertTrue(os.path.isfile(os.path.join(repo_root, "docs", "hero.png")))
+
+    def test_i18n_js_served_by_web_server(self):
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=f"http://127.0.0.1:{arb_srv.server_address[1]}",
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+        )
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{web_srv.server_address[1]}/i18n.js"
+            with urllib.request.urlopen(url, timeout=5.0) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("javascript", resp.headers.get("Content-Type", ""))
+                body = resp.read().decode("utf-8")
+                self.assertIn("hifiI18n", body)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
 
     def test_optional_api_token_auth(self):
         arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)

@@ -2,6 +2,8 @@
 
 # 🔊 PI-HiFi-Receiver
 
+<img src="hero.png" width="100%" alt="PI-HiFi-Receiver — speakers, Orange Pi, and wireless connections">
+
 **Récepteur audio Hi-Fi réseau « headless » et centre multimédia domestique pour Orange Pi 3B (RK3566) — et autres SBC sous Armbian.**
 
 ### 🎧 Des enceintes et un Pi ? Vous êtes à une installation d'un excellent récepteur.
@@ -11,6 +13,7 @@ Des enceintes actives ou n'importe quel ampli (les passives en ont besoin) + une
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · plus de 250 radios Internet · Navidrome · télécommande web · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](../LICENSE)
 ![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
 ![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
 
@@ -140,7 +143,7 @@ La CI vérifie la syntaxe shell/Python et exécute tous les tests à chaque push
 
 ## Limitations connues
 
-- L'interface de la télécommande web est pour l'instant **uniquement en russe** (la documentation est multilingue) ; les contributions de localisation de l'interface sont bienvenues.
+- L'interface de la télécommande web prend désormais en charge le **russe et l'anglais** (détection automatique via le navigateur et sélecteur `RU / EN` en haut) ; d'autres langues sont les bienvenues.
 - Seule l'Orange Pi 3B **v2.1** est testée ; les autres cartes demandent d'adapter l'overlay DT et les appels au mixeur ALSA dans `install.sh`.
 - Le décodage vidéo matériel (`rkvdec` / `kmssink`) dépend de la version du noyau Armbian.
-- Aucun fichier de licence n'a encore été ajouté : tant que le propriétaire n'en choisit pas, tous les droits sont réservés par défaut.
+- Distribué sous licence [GNU General Public License v3.0](../LICENSE).

@@ -408,6 +408,10 @@
         <button class="theme-btn" data-theme="hub">4. Хаб дома</button>
       </div>
       <div class="topbar-right">
+        <select id="langSelect" class="pill-btn" aria-label="Language" title="Language / Язык">
+          <option value="ru">RU</option>
+          <option value="en">EN</option>
+        </select>
         <button id="demoBtn" class="pill-btn" type="button">Демо-трек</button>
         <div id="clock" class="clock">00:00</div>
       </div>
@@ -739,5 +743,6 @@
     refresh();
     setInterval(refresh, 1500);
   </script>
+  <script src="/i18n.js"></script>
 </body>
 </html>

@@ -2,6 +2,8 @@
 
 # 🔊 PI-HiFi-Receiver
 
+<img src="hero.png" width="100%" alt="PI-HiFi-Receiver — speakers, Orange Pi, and wireless connections">
+
 **基于 Orange Pi 3B (RK3566) 的无头 Hi-Fi 网络音频接收器与家庭媒体中心，也适用于其他运行 Armbian 的单板机。**
 
 ### 🎧 有音箱，又有 Pi？一次安装，就能拥有一台出色的接收器。
@@ -11,6 +13,7 @@
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ 网络电台 · Navidrome · 网页遥控 · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](../LICENSE)
 ![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
 ![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
 
@@ -140,7 +143,7 @@ python3 -m unittest discover -s tests -v    # Linux 与 macOS 均可运行，无
 
 ## 已知限制
 
-- 网页遥控界面目前**仅有俄语**（文档为多语言）；欢迎贡献界面本地化。
+- 网页遥控界面现已支持**俄语和英语**（根据浏览器自动检测，顶部栏提供 `RU / EN` 切换）；欢迎贡献更多界面语言。
 - 仅测试了 Orange Pi 3B **v2.1**；其他开发板需调整 DT overlay 与 `install.sh` 中的 ALSA 混音器命令。
 - 硬件视频解码（`rkvdec` / `kmssink`）取决于 Armbian 内核构建。
-- 尚未添加许可证文件——在所有者选定之前，默认保留所有权利。
+- 本项目采用 [GNU General Public License v3.0](../LICENSE) 许可证。

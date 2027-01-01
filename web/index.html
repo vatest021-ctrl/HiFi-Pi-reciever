@@ -548,11 +548,24 @@
 
     .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .theme-toggle { min-width: 44px; }
+    .lang-select {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--text);
+      padding: 8px 10px;
+      border-radius: 10px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 36px;
+    }
+    .lang-select:hover { border-color: var(--accent); }
 
     /* Touch targets: at least 44x44 CSS px on touch screens (WCAG 2.5.5 / Apple HIG).
        Kept at the end of the stylesheet so it overrides the base component rules. */
     @media (pointer: coarse) {
-      .btn, .btn.sm, .tab-btn, .input-text { min-height: 44px; }
+      .btn, .btn.sm, .tab-btn, .input-text, .lang-select { min-height: 44px; }
       .btn.sm { padding: 8px 12px; }
       .switch { width: 54px; height: 32px; }
       .slider::before { width: 26px; height: 26px; }
@@ -574,6 +587,10 @@
         <a id="navidromeLink" href="#" target="_blank" rel="noopener" class="btn">Медиатека Navidrome</a>
         <span id="btThrottleBadge" class="badge warn" style="display:none;">BT: загрузки ограничены</span>
         <span id="connBadge" class="badge" role="status" aria-live="polite">Подключение...</span>
+        <select id="langSelect" class="lang-select" aria-label="Language" title="Language / Язык">
+          <option value="ru">RU</option>
+          <option value="en">EN</option>
+        </select>
         <button id="themeToggle" class="btn theme-toggle" type="button" title="Тема оформления: авто" aria-label="Тема оформления: авто. Нажмите, чтобы переключить">🌓</button>
       </div>
     </div>
@@ -3300,5 +3317,6 @@
     scheduleRefresh();
     setInterval(whenVisible(loadGrabberProgress), 3000);
   </script>
+  <script src="/i18n.js"></script>
 </body>
 </html>

@@ -5,6 +5,9 @@ All notable changes to this project. Dates are ISO 8601.
 ## [Unreleased]
 
 ### Added
+- GPL-3.0 `LICENSE` file and license badges across all READMEs.
+- Hero banner image (`docs/hero.png`) on the main README and all translations.
+- Web UI language switcher (`RU` / `EN`) in `web/index.html` and `web/now-playing.html` via lightweight lossless runtime `web/i18n.js` (auto-detected from browser language).
 - Light / dark / auto theme for the web remote with a one-tap toggle.
 - Accessibility: ARIA tabs with keyboard navigation, visible focus ring, 44 px touch targets on touch screens, zoom no longer disabled.
 - Volume slider inside the sticky mini-player, confirmation dialogs for risky actions, offline banner with exponential back-off, polling paused in background tabs.
