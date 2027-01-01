@@ -312,6 +312,92 @@ class ReceiverControlTests(unittest.TestCase):
         self.assertEqual(parsed["hdmi"], "connected")
         self.assertEqual(parsed["active_mode"], "aerials")
 
+    def test_web_ui_theme_accessibility_and_token_support(self):
+        with open(os.path.join(WEB_DIR, "index.html"), "r", encoding="utf-8") as fh:
+            html = fh.read()
+        with open(os.path.join(WEB_DIR, "now-playing.html"), "r", encoding="utf-8") as fh:
+            np_html = fh.read()
+
+        # Light / dark / auto theme
+        self.assertIn('data-theme="light"', html)
+        self.assertIn("prefers-color-scheme: light", html)
+        self.assertIn("themeToggle", html)
+        self.assertIn("hifi_theme", html)
+        # Accessibility basics
+        self.assertIn('role="tablist"', html)
+        self.assertIn('role="tab"', html)
+        self.assertIn('role="tabpanel"', html)
+        self.assertIn("focus-visible", html)
+        self.assertIn("pointer: coarse", html)
+        self.assertNotIn("maximum-scale", html)
+        self.assertNotIn("maximum-scale", np_html)
+        # Confirmation, offline and token flows
+        self.assertIn("confirmDialog", html)
+        self.assertIn("offlineBanner", html)
+        self.assertIn("miniVolumeSlider", html)
+        self.assertIn("authDialog", html)
+        self.assertIn("hifi_api_token", html)
+        self.assertIn("Authorization", html)
+        self.assertIn("hifi_api_token", np_html)
+
+    def test_optional_api_token_auth(self):
+        arb_srv = aa.start_http_server(self.arbiter, host="127.0.0.1", port=0)
+        arb_port = arb_srv.server_address[1]
+        arb_url = f"http://127.0.0.1:{arb_port}"
+
+        web_srv = rw.create_server(
+            host="127.0.0.1",
+            port=0,
+            arbiter_url=arb_url,
+            web_dir=WEB_DIR,
+            display_bin="/nonexistent/display-mode",
+            api_token="secret-pin-42",
+        )
+        web_port = web_srv.server_address[1]
+        threading.Thread(target=web_srv.serve_forever, daemon=True).start()
+        web_url = f"http://127.0.0.1:{web_port}"
+
+        try:
+            # Missing token -> 401
+            req_no_auth = urllib.request.Request(
+                f"{web_url}/api/output/mute",
+                data=json.dumps({"muted": True}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(req_no_auth, timeout=5.0)
+            self.assertEqual(ctx.exception.code, 401)
+            ctx.exception.close()
+
+            # Bearer token -> 200
+            req_bearer = urllib.request.Request(
+                f"{web_url}/api/output/mute",
+                data=json.dumps({"muted": True}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer secret-pin-42",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req_bearer, timeout=5.0) as resp:
+                self.assertEqual(resp.status, 200)
+
+            # Query token -> 200
+            req_qs = urllib.request.Request(
+                f"{web_url}/api/output/mute?token=secret-pin-42",
+                data=json.dumps({"muted": False}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_qs, timeout=5.0) as resp:
+                self.assertEqual(resp.status, 200)
+        finally:
+            web_srv.shutdown()
+            web_srv.server_close()
+            arb_srv.shutdown()
+            arb_srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

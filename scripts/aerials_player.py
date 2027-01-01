@@ -36,8 +36,9 @@ CACHE_DIR = os.environ.get("AERIALS_CACHE_DIR", "/mnt/nvme/aerials-cache")
 ENTRIES_JSON = os.environ.get(
     "AERIALS_ENTRIES_JSON", os.path.join(CACHE_DIR, "entries.json")
 )
-FALLBACK_ENTRIES_JSON = (
-    "/home/v/.kodi/addons/screensaver.atv4/resources/entries.json"
+FALLBACK_ENTRIES_JSON = os.environ.get(
+    "AERIALS_FALLBACK_ENTRIES_JSON",
+    os.path.expanduser("~/.kodi/addons/screensaver.atv4/resources/entries.json"),
 )
 MAX_CACHE_BYTES = int(os.environ.get("AERIALS_MAX_CACHE_GB", "50")) * (1024**3)
 DRM_DRIVER = os.environ.get("AERIALS_DRM_DRIVER", "rockchip")

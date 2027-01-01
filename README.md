@@ -27,6 +27,11 @@
 - `scripts/audio_arbiter.py` — арбитр активного аудиоканала, таймаут 60 секунд, сбор метаданных «Сейчас играет», ночной лимит громкости, приглушение музыки для TTS/оповещений (PipeWire Ducking, голос `edge-tts` `ru-RU-SvetlanaNeural` с кэшем на NVMe и оффлайн-резервом) и локальное HTTP API (`127.0.0.1:3680`).
 - `scripts/receiver_web.py`, `scripts/qr_svg.py`, `web/index.html` и `web/now-playing.html` — веб-пульт управления (`:8091`) и экран «Сейчас играет» (`/now-playing` с 4 переключаемыми темами оформления): управление выходом 3.5 мм, 3-полосный эквалайзер (`config/pipewire/20-hifi-eq.conf`), выбор/включение/отключение всех источников (Bluetooth, AirPlay, Spotify, DLNA, Kodi, Linux TCP), файловый браузер и очередь с `/mnt/nvme`, пульт Kodi/радио, ночной режим, TTS/звонок, управление ТВ/проектором, телеметрия/логи и гостевые QR-коды.
 - `scripts/smarthome_bridge.py` и `config/smarthome/config.example.json` — мост Умного дома: триггер питания усилителя (SmartLife/Tuya LAN и Cloud + вебхуки), IR-сцены проектора, управление ТВ по HDMI-CEC и полная поддержка MQTT / Home Assistant Auto-Discovery (`127.0.0.1:3681`).
+- `scripts/dlna_cast.py` — потоковая раздача фильмов с NVMe (HTTP Range), поиск по торрент-трекерам через **Jackett** (`:9117`), управление загрузками **Transmission** (`:9091`), LAN-стриминг через **TorrServer** и каст на DLNA-проекторы/ТВ, а также раздача self-hosted интерфейса **Lampa** (`/lampa/`).
+- `music-grabber/` (`server.py`, `downloader.py`, `requirements.txt`) — веб-граббер музыки (YouTube, Spotify, Яндекс Музыка) с вишлистом, автосканированием **Navidrome** (`:4533`) и адаптивным троттлингом при активном Bluetooth.
+- `scripts/hifi_watchdog.py`, `scripts/hifi_backup.py`, `scripts/check_media_health.py` — надёжность и обслуживание: watchdog-мониторинг с авторестартом и Telegram-алертами, ежедневные ротируемые бэкапы SQLite/конфигов на NVMe, аудит битых медиафайлов через `ffprobe` с карантином.
+- `config/radio/` — каталог из 250+ проверенных интернет-радиостанций по жанрам + динамическое «Избранное» и live-метаданные ICY/Radio Record.
+- `config/receiver.env.example` — единый шаблон переменных окружения (`~/.config/hifi-receiver/receiver.env`): адреса TorrServer/Jackett/Transmission, пути к NVMe и опциональный токен авторизации `RECEIVER_WEB_TOKEN` для защиты `POST /api/*` в гостевых сетях.
 - `scripts/bt_throttle.py` — адаптивный троттлинг фоновых загрузок (до 1 потока и `500K` при активном Bluetooth-аудио).
 - `config/bluetooth/main.conf` — конфигурация BlueZ (`Class = 0x20041C`, `ControllerMode = bredr`).
 - `config/wireplumber/50-hifi-receiver.conf` — отключение `seat-monitoring` для headless, приоритет кодеков, отключение suspend (`session.suspend-timeout-seconds = 0`), приоритет 3.5 мм RK809 над HDMI и будущий приоритет для внешнего USB-ЦАП.
@@ -49,7 +54,17 @@ sudo -u v XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run
   systemctl --user status pipewire wireplumber shairport-sync go-librespot gmediarender audio-arbiter receiver-web
 ```
 
-Веб-пульт управления доступен по адресу `http://<IP_платы>:8091`, а экран «Сейчас играет» (4 темы) — `http://<IP_платы>:8091/now-playing`.
+Веб-пульт управления доступен по адресу `http://<IP_платы>:8091`, экран «Сейчас играет» (4 темы) — `http://<IP_платы>:8091/now-playing`, медиатека Navidrome — `http://<IP_платы>:4533`, каталог Lampa — `http://<IP_платы>:8091/lampa/`.
+
+## Конфигурация и тестирование
+
+Переопределение адресов (TorrServer, Jackett, Transmission), путей хранилища и включение опционального токена `RECEIVER_WEB_TOKEN` задаются в `~/.config/hifi-receiver/receiver.env` (шаблон: `config/receiver.env.example`).
+
+Запуск локального набора автотестов (работает на Linux и macOS без привязки к железу):
+
+```bash
+python3 -m unittest discover -s tests -v
+```
 
 ## Переключение экрана (Auto HDMI / Hardware Aerials / Kodi / KDE Plasma)
 

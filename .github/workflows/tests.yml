@@ -1,0 +1,30 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate shell script syntax
+        run: |
+          bash -n install.sh
+          bash -n scripts/display-mode
+
+      - name: Compile-check Python modules
+        run: python3 -m py_compile scripts/*.py music-grabber/*.py tests/*.py
+
+      - name: Run unit and integration test suite
+        run: python3 -m unittest discover -s tests -v

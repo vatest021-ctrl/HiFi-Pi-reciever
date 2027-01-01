@@ -52,7 +52,8 @@ apt-get install -y --no-install-recommends \
   pipewire pipewire-audio pipewire-alsa pipewire-pulse wireplumber libspa-0.2-bluetooth \
   gmediarender gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   gstreamer1.0-plugins-ugly gstreamer1.0-libav gstreamer1.0-alsa \
-  v4l-utils cec-utils espeak-ng ffmpeg python3-paho-mqtt python3-pip
+  v4l-utils cec-utils espeak-ng ffmpeg python3-paho-mqtt python3-pip python3-venv \
+  vlc-bin transmission-daemon
 
 pip3 install --break-system-packages --quiet tinytuya edge-tts >/dev/null 2>&1 || true
 
@@ -87,7 +88,7 @@ fi
 )
 systemctl disable --now shairport-sync 2>/dev/null || true
 
-echo "[4/7] Installing go-librespot (Spotify Connect) and Navidrome..."
+echo "[4/7] Installing go-librespot (Spotify Connect), Navidrome, and Jackett..."
 ARCH="$(dpkg --print-architecture)"
 if [[ "${ARCH}" == "arm64" ]]; then
   curl -fSL -o /tmp/go-librespot.tar.gz \
@@ -102,6 +103,16 @@ if [[ "${ARCH}" == "arm64" ]]; then
     tar -xzf /tmp/navidrome.tar.gz -C /usr/local/bin navidrome
     chmod +x /usr/local/bin/navidrome
     rm -f /tmp/navidrome.tar.gz
+  fi
+
+  if [[ ! -x /opt/Jackett/jackett ]]; then
+    curl -fSL -o /tmp/jackett.tar.gz \
+      https://github.com/Jackett/Jackett/releases/latest/download/Jackett.Binaries.LinuxARM64.tar.gz || true
+    if [[ -s /tmp/jackett.tar.gz ]]; then
+      tar -xzf /tmp/jackett.tar.gz -C /opt
+      chown -R "${AUDIO_USER}:${AUDIO_USER}" /opt/Jackett
+    fi
+    rm -f /tmp/jackett.tar.gz
   fi
 fi
 
@@ -134,20 +145,39 @@ fi
 mkdir -p "${AUDIO_HOME}/.local/share/music-grabber"
 cp "${SCRIPT_DIR}/music-grabber/server.py" "${AUDIO_HOME}/.local/share/music-grabber/server.py"
 cp "${SCRIPT_DIR}/music-grabber/downloader.py" "${AUDIO_HOME}/.local/share/music-grabber/downloader.py"
+cp "${SCRIPT_DIR}/music-grabber/requirements.txt" "${AUDIO_HOME}/.local/share/music-grabber/requirements.txt"
 chown -R "${AUDIO_USER}:${AUDIO_USER}" "${AUDIO_HOME}/.local/share/music-grabber"
+if [[ ! -x "${AUDIO_HOME}/.local/share/music-grabber/venv/bin/python" ]]; then
+  sudo -u "${AUDIO_USER}" python3 -m venv "${AUDIO_HOME}/.local/share/music-grabber/venv"
+fi
+sudo -u "${AUDIO_USER}" "${AUDIO_HOME}/.local/share/music-grabber/venv/bin/pip" install --quiet --upgrade \
+  -r "${AUDIO_HOME}/.local/share/music-grabber/requirements.txt" || true
 install -m 0644 "${SCRIPT_DIR}/web/index.html" /usr/local/share/hifi-receiver/web/index.html
 install -m 0644 "${SCRIPT_DIR}/web/now-playing.html" /usr/local/share/hifi-receiver/web/now-playing.html
 install -m 0644 "${SCRIPT_DIR}/config/smarthome/config.example.json" /etc/hifi-receiver/smarthome.example.json
+install -m 0644 "${SCRIPT_DIR}/config/receiver.env.example" /etc/hifi-receiver/receiver.env.example
 if [[ ! -f "${AUDIO_HOME}/.config/hifi-receiver/smarthome.json" ]]; then
   cp "${SCRIPT_DIR}/config/smarthome/config.example.json" "${AUDIO_HOME}/.config/hifi-receiver/smarthome.json"
+fi
+if [[ ! -f "${AUDIO_HOME}/.config/hifi-receiver/receiver.env" ]]; then
+  cp "${SCRIPT_DIR}/config/receiver.env.example" "${AUDIO_HOME}/.config/hifi-receiver/receiver.env"
 fi
 cat <<EOF > /etc/sudoers.d/hifi-receiver
 ${AUDIO_USER} ALL=(root) NOPASSWD: /usr/local/bin/display-mode
 EOF
 chmod 0440 /etc/sudoers.d/hifi-receiver
 install -m 0644 "${SCRIPT_DIR}/systemd/bluez-auto-agent.service" /etc/systemd/system/bluez-auto-agent.service
-install -m 0644 "${SCRIPT_DIR}/systemd/aerials-player.service" /etc/systemd/system/aerials-player.service
-install -m 0644 "${SCRIPT_DIR}/systemd/kodi-gbm.service" /etc/systemd/system/kodi-gbm.service
+sed -e "s|^User=v$|User=${AUDIO_USER}|" \
+    -e "s|^Group=v$|Group=${AUDIO_USER}|" \
+    "${SCRIPT_DIR}/systemd/aerials-player.service" > /etc/systemd/system/aerials-player.service
+chmod 0644 /etc/systemd/system/aerials-player.service
+sed -e "s|^User=v$|User=${AUDIO_USER}|" \
+    -e "s|^Group=v$|Group=${AUDIO_USER}|" \
+    -e "s|/home/v|${AUDIO_HOME}|g" \
+    -e "s|user@1000\\.service|user@${AUDIO_UID}.service|g" \
+    -e "s|/run/user/1000|/run/user/${AUDIO_UID}|g" \
+    "${SCRIPT_DIR}/systemd/kodi-gbm.service" > /etc/systemd/system/kodi-gbm.service
+chmod 0644 /etc/systemd/system/kodi-gbm.service
 install -m 0644 "${SCRIPT_DIR}/systemd/display-auto.service" /etc/systemd/system/display-auto.service
 cp "${SCRIPT_DIR}/config/shairport-sync/shairport-sync.conf" /etc/shairport-sync.conf
 
@@ -206,6 +236,10 @@ sudo -u "${AUDIO_USER}" \
     sleep 2
     systemctl --user enable --now shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service navidrome.service hifi-backup.timer hifi-watchdog.timer
     systemctl --user restart shairport-sync.service go-librespot.service gmediarender.service audio-arbiter.service receiver-web.service smarthome-bridge.service music-grabber.service navidrome.service
+    if [[ -x /opt/Jackett/jackett ]]; then
+      systemctl --user enable --now jackett.service
+      systemctl --user restart jackett.service
+    fi
   '
 
 echo "Installation complete."

@@ -451,7 +451,6 @@ def load_jackett_api_key(config_path: Optional[str] = None) -> str:
         return env_key
     candidates = [config_path] if config_path else [
         os.path.expanduser("~/.config/Jackett/ServerConfig.json"),
-        "/home/v/.config/Jackett/ServerConfig.json",
     ]
     for path in candidates:
         if not path or not os.path.isfile(path):
@@ -523,8 +522,9 @@ def search_jackett(
 class TorrServerClient:
     """Minimal dependency-free TorrServer MatriX HTTP API client."""
 
-    def __init__(self, base_url: str = "http://192.168.1.35:8091", timeout: float = 8.0):
-        self.base_url = (base_url or "http://192.168.1.35:8091").rstrip("/")
+    def __init__(self, base_url: Optional[str] = None, timeout: float = 8.0):
+        default_url = os.environ.get("TORRSERVER_URL", "http://127.0.0.1:8090")
+        self.base_url = (base_url or default_url).rstrip("/")
         self.timeout = timeout
 
     def _post(self, path: str, payload: Dict) -> Dict:

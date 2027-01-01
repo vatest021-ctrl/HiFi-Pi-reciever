@@ -10,6 +10,7 @@ Exposes a mobile-friendly dashboard on :8091 for:
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import gzip
+import hmac
 import json
 import logging
 import mimetypes
@@ -40,7 +41,7 @@ RADIO_DIR = os.environ.get("HIFI_RADIO_DIR", "/mnt/nvme/Radio")
 MUSIC_DIR = os.environ.get("HIFI_MUSIC_DIR", "/mnt/nvme")
 MOVIES_DIR = os.environ.get("HIFI_MOVIES_DIR", "/mnt/nvme/Movies")
 TRANSMISSION_RPC_URL = os.environ.get("TRANSMISSION_RPC_URL", "http://127.0.0.1:9091/transmission/rpc")
-TORRSERVER_URL = os.environ.get("TORRSERVER_URL", "http://192.168.1.35:8091").rstrip("/")
+TORRSERVER_URL = os.environ.get("TORRSERVER_URL", "http://127.0.0.1:8090").rstrip("/")
 JACKETT_URL = os.environ.get("JACKETT_URL", "http://127.0.0.1:9117").rstrip("/")
 LAMPA_DIR = os.environ.get("HIFI_LAMPA_DIR", "/usr/local/share/hifi-receiver/lampa")
 EQ_CONF_PATH = os.environ.get(
@@ -70,6 +71,7 @@ _RADIO_STATS_LOCK = threading.Lock()
 _RECENT_STREAM_COUNTS = {}
 RECEIVER_WEB_HOST = os.environ.get("RECEIVER_WEB_HOST", "0.0.0.0")
 RECEIVER_WEB_PORT = int(os.environ.get("RECEIVER_WEB_PORT", "8091"))
+RECEIVER_WEB_TOKEN = os.environ.get("RECEIVER_WEB_TOKEN", "").strip()
 DISPLAY_MODE_BIN = os.environ.get("DISPLAY_MODE_BIN", "/usr/local/bin/display-mode")
 MONITOR_SOURCE = os.environ.get("HIFI_MONITOR_SOURCE", "hifi_eq_sink.monitor")
 ALLOWED_DISPLAY_MODES = ("auto", "aerials", "kodi", "plasma", "headless")
@@ -1523,8 +1525,10 @@ def make_web_handler(
     board_player=None,
     sleep_timer=None,
     torrent_client=None,
+    api_token=RECEIVER_WEB_TOKEN,
 ):
     resolved_dir = web_dir or resolve_web_dir()
+    required_token = (api_token or "").strip()
     local_player = board_player or HeadlessBoardPlayer(popen_fn=popen_fn)
     torrents = torrent_client or (dlna_mod.TransmissionClient(rpc_url=transmission_rpc_url) if dlna_mod is not None else None)
     torrserver = dlna_mod.TorrServerClient(base_url=torrserver_url) if dlna_mod is not None else None
@@ -2069,8 +2073,25 @@ def make_web_handler(
                 return
             self._send_json(404, {"error": "Not found"})
 
+        def _is_authorized(self):
+            if not required_token:
+                return True
+            auth = (self.headers.get("Authorization") or "").strip()
+            candidate = ""
+            if auth.lower().startswith("bearer "):
+                candidate = auth[7:].strip()
+            if not candidate:
+                candidate = (self.headers.get("X-API-Token") or "").strip()
+            if not candidate:
+                qs = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                candidate = (qs.get("token") or [""])[0].strip()
+            return bool(candidate) and hmac.compare_digest(candidate, required_token)
+
         def do_POST(self):
             path = self.path.split("?", 1)[0]
+            if not self._is_authorized():
+                self._send_json(401, {"ok": False, "error": "Unauthorized"})
+                return
             try:
                 body = self._read_json()
             except json.JSONDecodeError as exc:
@@ -2414,6 +2435,7 @@ def create_server(
     board_player=None,
     sleep_timer=None,
     torrent_client=None,
+    api_token=RECEIVER_WEB_TOKEN,
 ):
     handler = make_web_handler(
         arbiter_url=arbiter_url,
@@ -2439,6 +2461,7 @@ def create_server(
         board_player=board_player,
         sleep_timer=sleep_timer,
         torrent_client=torrent_client,
+        api_token=api_token,
     )
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True

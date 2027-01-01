@@ -8,6 +8,7 @@ StartLimitIntervalSec=0
 Type=simple
 Environment=PYTHONUNBUFFERED=1
 Environment=RECEIVER_WEB_DIR=/usr/local/share/hifi-receiver/web
+EnvironmentFile=-%h/.config/hifi-receiver/receiver.env
 ExecStart=/usr/bin/python3 /usr/local/bin/receiver_web.py
 Restart=always
 RestartSec=3
