@@ -133,6 +133,7 @@ install -m 0755 "${SCRIPT_DIR}/scripts/smarthome_bridge.py" /usr/local/bin/smart
 install -m 0755 "${SCRIPT_DIR}/scripts/aerials_player.py" /usr/local/bin/aerials_player.py
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_backup.py" /usr/local/bin/hifi_backup.py
 install -m 0755 "${SCRIPT_DIR}/scripts/hifi_watchdog.py" /usr/local/bin/hifi_watchdog.py
+install -m 0755 "${SCRIPT_DIR}/scripts/wifi_sdio_guard.sh" /usr/local/bin/wifi_sdio_guard.sh
 install -m 0755 "${SCRIPT_DIR}/scripts/check_media_health.py" /usr/local/bin/check_media_health.py
 install -m 0644 "${SCRIPT_DIR}/scripts/dlna_cast.py" /usr/local/bin/dlna_cast.py
 install -m 0755 "${SCRIPT_DIR}/scripts/display-mode" /usr/local/bin/display-mode
@@ -180,6 +181,8 @@ sed -e "s|^User=v$|User=${AUDIO_USER}|" \
     "${SCRIPT_DIR}/systemd/kodi-gbm.service" > /etc/systemd/system/kodi-gbm.service
 chmod 0644 /etc/systemd/system/kodi-gbm.service
 install -m 0644 "${SCRIPT_DIR}/systemd/display-auto.service" /etc/systemd/system/display-auto.service
+install -m 0644 "${SCRIPT_DIR}/systemd/wifi-sdio-guard.service" /etc/systemd/system/wifi-sdio-guard.service
+install -m 0644 "${SCRIPT_DIR}/systemd/wifi-sdio-guard.timer" /etc/systemd/system/wifi-sdio-guard.timer
 cp "${SCRIPT_DIR}/config/shairport-sync/shairport-sync.conf" /etc/shairport-sync.conf
 
 mkdir -p "${AUDIO_HOME}/.config/pipewire/pipewire.conf.d"
@@ -224,7 +227,7 @@ echo "[7/7] Starting services..."
 systemctl daemon-reload
 systemctl restart avahi-daemon bluetooth rtkit-daemon
 bluetoothctl system-alias "HiFi-Receiver" || true
-systemctl enable --now bluez-auto-agent.service
+systemctl enable --now bluez-auto-agent.service wifi-sdio-guard.timer
 systemctl restart bluez-auto-agent.service
 /usr/local/bin/display-mode boot-auto || true
 

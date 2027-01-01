@@ -95,11 +95,12 @@ class ReliabilityTests(unittest.TestCase):
             temp_fn=lambda: 79.2,
             ram_fn=lambda: 120,
             nvme_fn=lambda: (False, None),
+            net_fn=lambda: (False, "wlan0 missing"),
             notify_fn=lambda tok, cid, msg: sent.append((tok, cid, msg)) or True,
         )
         self.assertEqual(res1["status"], "error")
         self.assertEqual(restarted, ["navidrome"])
-        self.assertEqual(len(sent), 4)  # svc, nvme, temp, ram
+        self.assertEqual(len(sent), 5)  # svc, nvme, temp, ram, net
 
         # Second check 60s later should respect restart & alert cooldowns
         res2 = hw.run_check(
@@ -112,11 +113,13 @@ class ReliabilityTests(unittest.TestCase):
             temp_fn=lambda: 79.2,
             ram_fn=lambda: 120,
             nvme_fn=lambda: (False, None),
+            net_fn=lambda: (False, "wlan0 missing"),
             notify_fn=lambda tok, cid, msg: sent.append((tok, cid, msg)) or True,
         )
         self.assertEqual(restarted, ["navidrome"])
-        self.assertEqual(len(sent), 4)
+        self.assertEqual(len(sent), 5)
         self.assertEqual(res2["status"], "error")
+        self.assertFalse(res2["net_ok"])
 
     def test_receiver_web_system_health_and_manual_backup(self):
         health_path = self.root / "health.json"

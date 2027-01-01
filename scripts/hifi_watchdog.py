@@ -92,6 +92,29 @@ def read_ram_avail_mb() -> Optional[int]:
     return None
 
 
+def default_net_check() -> Tuple[bool, str]:
+    wlan = Path("/sys/class/net/wlan0")
+    eth_carrier = Path("/sys/class/net/end0/carrier")
+    has_eth = False
+    if eth_carrier.is_file():
+        try:
+            has_eth = eth_carrier.read_text(encoding="utf-8").strip() == "1"
+        except Exception:
+            has_eth = False
+    if has_eth:
+        return True, "end0"
+    if wlan.is_dir():
+        oper = wlan / "operstate"
+        try:
+            state = oper.read_text(encoding="utf-8").strip().lower() if oper.is_file() else "unknown"
+        except Exception:
+            state = "unknown"
+        if state in ("up", "unknown", "dormant"):
+            return True, f"wlan0 ({state})"
+        return False, f"wlan0 is {state}"
+    return False, "wlan0 missing (SDIO mmc2 error?)"
+
+
 def default_nvme_check(nvme_path: str = "/mnt/nvme") -> Tuple[bool, Optional[float]]:
     if not os.path.isdir(nvme_path):
         return False, None
@@ -160,6 +183,7 @@ def run_check(
     temp_fn: Callable[[], Optional[float]] = read_cpu_temp_c,
     ram_fn: Callable[[], Optional[int]] = read_ram_avail_mb,
     nvme_fn: Callable[[], Tuple[bool, Optional[float]]] = default_nvme_check,
+    net_fn: Callable[[], Tuple[bool, str]] = default_net_check,
     notify_fn: Callable[[str, str, str], bool] = default_send_telegram,
     auto_restart: bool = True,
 ) -> Dict:
@@ -238,6 +262,10 @@ def run_check(
     if ram_avail is not None and ram_avail < ram_min:
         add_alert("ram:low", "warn", f"Мало свободной RAM: {ram_avail} МБ (порог {ram_min} МБ)")
 
+    net_ok, net_detail = net_fn()
+    if not net_ok:
+        add_alert("net:down", "error", f"Сеть недоступна: {net_detail}")
+
     overall = "ok"
     if any(a["level"] == "error" for a in alerts):
         overall = "error"
@@ -253,6 +281,8 @@ def run_check(
         "ram_avail_mb": ram_avail,
         "nvme_mounted": nvme_ok,
         "nvme_free_gb": nvme_free,
+        "net_ok": net_ok,
+        "net_detail": net_detail,
         "services": svc_states,
         "restarted": restarted,
         "alerts": alerts,

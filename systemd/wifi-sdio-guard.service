@@ -1,0 +1,8 @@
+[Unit]
+Description=Recover Orange Pi 3B Wi-Fi when SDIO mmc2 fails to initialize
+After=network-pre.target systemd-udevd.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/wifi_sdio_guard.sh
