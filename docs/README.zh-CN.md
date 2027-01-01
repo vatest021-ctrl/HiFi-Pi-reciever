@@ -4,6 +4,10 @@
 
 **基于 Orange Pi 3B (RK3566) 的无头 Hi-Fi 网络音频接收器与家庭媒体中心，也适用于其他运行 Armbian 的单板机。**
 
+### 🎧 有音箱，又有 Pi？一次安装，就能拥有一台出色的接收器。
+
+有源音箱或任意功放（无源音箱需要搭配功放）+ 一块单板机 = 一台无线接收器，可从**任何手机、Mac 或电脑**播放：Bluetooth（LDAC/aptX）、AirPlay 2、Spotify、DLNA 和网络电台，并配有好用的网页遥控。三条命令即可安装。
+
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ 网络电台 · Navidrome · 网页遥控 · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)

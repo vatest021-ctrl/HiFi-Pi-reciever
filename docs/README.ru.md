@@ -4,6 +4,10 @@
 
 **Headless Hi-Fi сетевой аудиоресивер и домашний медиацентр на Orange Pi 3B (RK3566) — и других SBC с Armbian.**
 
+### 🎧 Есть акустика и Pi? Значит, вы в одной установке от крутого ресивера.
+
+Активная акустика или любой усилитель (пассивной акустике он нужен) + одноплатный компьютер = беспроводной ресивер, который играет с **любого телефона, Mac или ПК**: Bluetooth (LDAC/aptX), AirPlay 2, Spotify, DLNA и интернет-радио — с удобным веб-пультом. Установка в три команды.
+
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ интернет-радиостанций · Navidrome · веб-пульт · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)

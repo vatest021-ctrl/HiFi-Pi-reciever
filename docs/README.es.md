@@ -4,6 +4,10 @@
 
 **Receptor de audio Hi-Fi en red «headless» y centro multimedia doméstico para Orange Pi 3B (RK3566), y otras SBC con Armbian.**
 
+### 🎧 ¿Tienes altavoces y una Pi? Estás a una instalación de un gran receptor.
+
+Altavoces activos o cualquier amplificador (los pasivos lo necesitan) + una placa de desarrollo = un receptor inalámbrico que reproduce desde **cualquier móvil, Mac u ordenador**: Bluetooth (LDAC/aptX), AirPlay 2, Spotify, DLNA y radio por Internet, con un mando web muy cómodo. Se instala con tres comandos.
+
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · más de 250 radios de Internet · Navidrome · mando web · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)

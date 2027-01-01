@@ -4,6 +4,10 @@
 
 **A headless Hi-Fi network audio receiver & home media hub for Orange Pi 3B (RK3566) — and other Armbian SBCs.**
 
+### 🎧 Got speakers and a Pi? You're one install away from a great receiver.
+
+Active speakers or any amplifier (passive speakers need one) + a single-board computer = a wireless receiver that plays from **any phone, Mac or PC**: Bluetooth (LDAC/aptX), AirPlay 2, Spotify, DLNA and internet radio — with a slick web remote. Three commands to install.
+
 Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ internet radio stations · Navidrome · web remote · Home Assistant
 
 [![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
