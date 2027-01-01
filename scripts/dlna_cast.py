@@ -523,7 +523,7 @@ class TorrServerClient:
     """Minimal dependency-free TorrServer MatriX HTTP API client."""
 
     def __init__(self, base_url: Optional[str] = None, timeout: float = 8.0):
-        default_url = os.environ.get("TORRSERVER_URL", "http://127.0.0.1:8090")
+        default_url = os.environ.get("TORRSERVER_URL", "http://127.0.0.1:8095")
         self.base_url = (base_url or default_url).rstrip("/")
         self.timeout = timeout
 

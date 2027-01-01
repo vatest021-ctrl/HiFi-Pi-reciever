@@ -249,6 +249,11 @@
     .mini-title { font-weight: 700; font-size: 0.95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mini-meta { color: var(--muted); font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mini-ctrl { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
+    @media (max-width: 520px) {
+      .mini-ctrl { flex: 1 1 100%; flex-shrink: 1; }
+      .mini-ctrl .btn:not(.icon) { flex: 1 1 45%; }
+      .mini-ctrl .btn.icon { flex: 1 1 0; min-width: 44px; }
+    }
     .web-player {
       display: flex;
       flex-direction: column;

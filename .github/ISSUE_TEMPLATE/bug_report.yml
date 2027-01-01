@@ -1,0 +1,32 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board and revision
+      placeholder: Orange Pi 3B v2.1, 4 GB
+    validations: { required: true }
+  - type: input
+    id: os
+    attributes:
+      label: Armbian version / kernel (`uname -a`)
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Bluetooth, AirPlay, Spotify Connect, DLNA, Radio, Web UI, Smart home / MQTT, Music Grabber, Movies / DLNA cast, Display, Installer, Other]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`journalctl --user -u <service> -n 100`"
+      render: shell

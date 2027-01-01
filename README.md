@@ -1,107 +1,145 @@
-# PI-HiFi-Receiver — Orange Pi 3B v2.1 Hi-Fi audio receiver / streamer
+<div align="center">
 
-> **Keywords:** Orange Pi 3B, Raspberry Pi alternative, RK3566, Armbian, Hi-Fi network audio streamer, Bluetooth A2DP sink (LDAC, aptX), AirPlay 2 receiver, Spotify Connect, DLNA/UPnP renderer, internet radio, Navidrome, PipeWire, Home Assistant, MQTT, Kodi, web remote control.
->
-> Works on other Rockchip/ARM SBCs with Armbian too (Raspberry Pi, Orange Pi 5, Radxa) after adjusting the device tree overlay and ALSA mixer.
+# 🔊 PI-HiFi-Receiver
 
-Безакцептный беспроводной аудиоприёмник (без экрана и клавиатуры) для стереоусилителя на базе **Orange Pi 3B v2.1** (RK3566, Ampak AP6256, аудиокодек Analog RK809).
+**A headless Hi-Fi network audio receiver & home media hub for Orange Pi 3B (RK3566) — and other Armbian SBCs.**
 
-## Поддерживаемые протоколы (имя в сети и Bluetooth: `HiFi-Receiver`)
+Bluetooth A2DP · AirPlay 2 · Spotify Connect · DLNA/UPnP · 250+ internet radio stations · Navidrome · web remote · Home Assistant
 
-- **Bluetooth A2DP Sink** (`BlueZ` + `PipeWire` + `bluez_auto_agent.py`):
-  - Сопряжение без PIN-кода (`NoInputNoOutput` + автоматический `Trusted=True`).
-  - Кодеки: `LDAC`, `aptX HD`, `aptX`, `SBC-XQ`, `SBC`.
-  - **Эксклюзивная блокировка:** при подключении устройства адаптер скрывается (`Discoverable=no`, `Pairable=no`), а попытки подключения второго устройства отклоняются, пока первое не отключится.
-- **AirPlay 2** (`shairport-sync` 5.6.3 + `nqptp`):
-  - Lossless приём с iPhone / iPad / macOS в 1 тап, ресемплер `soxr`, вывод через PipeWire.
-- **Spotify Connect** (`go-librespot` v0.10.7):
-  - Zeroconf-обнаружение в локальной Wi-Fi сети, 320 kbps, гостевой режим без привязки к одному аккаунту.
-- **UPnP / DLNA** (`gmediarender` 0.3 + GStreamer PipeWire):
-  - Стриминг FLAC / WAV / MP3 / AAC с Android и ПК (BubbleUPnP, Hi-Fi Cast, Symfonium и др.).
-- **Арбитр аудиоканалов** (`audio_arbiter.py`):
-  - **Защита активного канала:** пока текущий источник играет (плюс 3 секунды паузы на смену трека), второй источник не перебивает его — автоматически глушится в PipeWire и ставится на паузу по API/D-Bus/JSON-RPC.
-  - **Таймаут простоя 60 секунд:** молчащее/поставленное на паузу подключение (Bluetooth, AirPlay, Spotify, DLNA) автоматически отключается через 60 секунд, освобождая приёмник.
+[![Tests](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml/badge.svg)](https://github.com/vatest021-ctrl/PI-HiFi-Receiver/actions/workflows/tests.yml)
+![Board](https://img.shields.io/badge/board-Orange%20Pi%203B%20v2.1-orange)
+![SoC](https://img.shields.io/badge/SoC-RK3566-blue)
+![OS](https://img.shields.io/badge/OS-Armbian-lightgrey)
+![Python](https://img.shields.io/badge/python-3.10%2B-3776AB)
+![Audio](https://img.shields.io/badge/audio-PipeWire-8A2BE2)
 
-## Структура проекта
+**English** · [Русский](docs/README.ru.md) · [中文](docs/README.zh-CN.md) · [Español](docs/README.es.md) · [Deutsch](docs/README.de.md) · [Français](docs/README.fr.md)
 
-- `install.sh` — идемпотентный скрипт развёртывания на целевой плате.
-- `config/dts/orangepi-3b-bt-speed.dts` — Device Tree Overlay для скорости `1.5 Мбит/с` на Bluetooth UART (`serial@fe650000`, PIO-режим с аппаратным `RTS/CTS` без DMA RX).
-- `config/pipewire/10-hifi-receiver.conf` — базовая частота PipeWire `44100 Гц` и увеличенные буферы (`quantum = 2048`, `min-quantum = 1024`).
-- `scripts/bluez_auto_agent.py` — D-Bus агент безакцептного сопряжения и эксклюзивной блокировки второго BT-клиента.
-- `scripts/audio_arbiter.py` — арбитр активного аудиоканала, таймаут 60 секунд, сбор метаданных «Сейчас играет», ночной лимит громкости, приглушение музыки для TTS/оповещений (PipeWire Ducking, голос `edge-tts` `ru-RU-SvetlanaNeural` с кэшем на NVMe и оффлайн-резервом) и локальное HTTP API (`127.0.0.1:3680`).
-- `scripts/receiver_web.py`, `scripts/qr_svg.py`, `web/index.html` и `web/now-playing.html` — веб-пульт управления (`:8091`) и экран «Сейчас играет» (`/now-playing` с 4 переключаемыми темами оформления): управление выходом 3.5 мм, 3-полосный эквалайзер (`config/pipewire/20-hifi-eq.conf`), выбор/включение/отключение всех источников (Bluetooth, AirPlay, Spotify, DLNA, Kodi, Linux TCP), файловый браузер и очередь с `/mnt/nvme`, пульт Kodi/радио, ночной режим, TTS/звонок, управление ТВ/проектором, телеметрия/логи и гостевые QR-коды.
-- `scripts/smarthome_bridge.py` и `config/smarthome/config.example.json` — мост Умного дома: триггер питания усилителя (SmartLife/Tuya LAN и Cloud + вебхуки), IR-сцены проектора, управление ТВ по HDMI-CEC и полная поддержка MQTT / Home Assistant Auto-Discovery (`127.0.0.1:3681`).
-- `scripts/dlna_cast.py` — потоковая раздача фильмов с NVMe (HTTP Range), поиск по торрент-трекерам через **Jackett** (`:9117`), управление загрузками **Transmission** (`:9091`), LAN-стриминг через **TorrServer** и каст на DLNA-проекторы/ТВ, а также раздача self-hosted интерфейса **Lampa** (`/lampa/`).
-- `music-grabber/` (`server.py`, `downloader.py`, `requirements.txt`) — веб-граббер музыки (YouTube, Spotify, Яндекс Музыка) с вишлистом, автосканированием **Navidrome** (`:4533`) и адаптивным троттлингом при активном Bluetooth.
-- `scripts/hifi_watchdog.py`, `scripts/hifi_backup.py`, `scripts/check_media_health.py` — надёжность и обслуживание: watchdog-мониторинг с авторестартом и Telegram-алертами, ежедневные ротируемые бэкапы SQLite/конфигов на NVMe, аудит битых медиафайлов через `ffprobe` с карантином.
-- `config/radio/` — каталог из 250+ проверенных интернет-радиостанций по жанрам + динамическое «Избранное» и live-метаданные ICY/Radio Record.
-- `config/receiver.env.example` — единый шаблон переменных окружения (`~/.config/hifi-receiver/receiver.env`): адреса TorrServer/Jackett/Transmission, пути к NVMe и опциональный токен авторизации `RECEIVER_WEB_TOKEN` для защиты `POST /api/*` в гостевых сетях.
-- `scripts/bt_throttle.py` — адаптивный троттлинг фоновых загрузок (до 1 потока и `500K` при активном Bluetooth-аудио).
-- `config/bluetooth/main.conf` — конфигурация BlueZ (`Class = 0x20041C`, `ControllerMode = bredr`).
-- `config/wireplumber/50-hifi-receiver.conf` — отключение `seat-monitoring` для headless, приоритет кодеков, отключение suspend (`session.suspend-timeout-seconds = 0`), приоритет 3.5 мм RK809 над HDMI и будущий приоритет для внешнего USB-ЦАП.
-- `config/shairport-sync/shairport-sync.conf` — конфигурация AirPlay 2 с выводом в PipeWire.
-- `config/go-librespot/config.yml` — конфигурация Spotify Connect (`320` kbps, `avahi`, `pulseaudio`).
-- `systemd/bluez-auto-agent.service` и `systemd/user/*.service` — юниты автозапуска и автовосстановления.
+<img src="docs/screenshots/mobile-dark.png" width="250" alt="Web remote, dark theme"> <img src="docs/screenshots/mobile-light.png" width="250" alt="Web remote, light theme">
 
-## Проверка и диагностика на плате
+</div>
 
-```bash
-# Статус Bluetooth и видимости
-bluetoothctl show
-journalctl -u bluez-auto-agent -f
+---
 
-# Статус PipeWire и активного аудиовыхода (должен быть Analog RK809)
-sudo -u v XDG_RUNTIME_DIR=/run/user/1000 wpctl status
+## What it is
 
-# Статус Wi-Fi приёмников и веб-пульта
-sudo -u v XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus \
-  systemctl --user status pipewire wireplumber shairport-sync go-librespot gmediarender audio-arbiter receiver-web
+Plug an Orange Pi 3B into your stereo amplifier's line-in and it becomes a zero-configuration wireless audio receiver: any phone, tablet or PC on your network can simply "play to **HiFi-Receiver**". No screen or keyboard is needed. A mobile-friendly web remote controls everything, and a set of small supervisor services keeps it running unattended.
+
+## Features
+
+### Audio sources (network name / Bluetooth name: `HiFi-Receiver`)
+
+| Source | Details |
+|---|---|
+| **Bluetooth A2DP sink** | PIN-less pairing, auto-trust, codecs LDAC / aptX HD / aptX / SBC-XQ / SBC, exclusive lock: while one phone is connected the adapter hides itself and rejects a second one |
+| **AirPlay 2** | `shairport-sync` + `nqptp`, lossless from iPhone / iPad / macOS, `soxr` resampling, output via PipeWire |
+| **Spotify Connect** | `go-librespot`, 320 kbps, zeroconf discovery, guest mode (no account binding) |
+| **UPnP / DLNA** | `gmediarender` + GStreamer, FLAC / WAV / MP3 / AAC from BubbleUPnP, Symfonium, Hi-Fi Cast, etc. |
+| **Internet radio** | 251 curated stations in 13 genre groups, favourites, live ICY artist/title + cover art |
+| **Local library** | Navidrome (`:4533`) and a file browser/queue over the NVMe drive, in-browser streaming |
+
+### Smart audio logic (`audio_arbiter.py`)
+- **Active-channel protection** — a playing source is not interrupted by another one (3 s grace for track changes); the intruder is muted and paused via API / D-Bus / JSON-RPC.
+- **60 s idle timeout** — a silent or paused connection is dropped automatically.
+- **Night mode** with volume cap, **ducking** for TTS announcements (`edge-tts`, `ru-RU-SvetlanaNeural`, NVMe cache with offline fallback), **3-band EQ** via PipeWire filter-chain, **sleep timer** that can also switch the amplifier off.
+
+### Web remote (`:8091`)
+Mobile-first control panel with **light / dark / auto theme**, sticky mini-player with volume, source switching, Bluetooth device management, EQ, radio, file browser, Kodi remote, smart-home / TV / projector control, telemetry and logs, guest QR codes, and a full-screen **Now Playing** page with 4 visual themes. Accessible (ARIA tabs, visible focus, 44 px touch targets, zoom allowed), confirms risky actions, shows an offline banner and can be protected with an optional access token.
+
+<p align="center"><img src="docs/screenshots/desktop-media-dark.png" width="48%" alt="Media & radio tab"> <img src="docs/screenshots/desktop-audio-light.png" width="48%" alt="Audio tab, light theme"></p>
+
+### Smart home (`smarthome_bridge.py`)
+Amplifier power trigger with hysteresis (Tuya / SmartLife LAN + Cloud, webhooks), projector IR scenes, TV control over HDMI-CEC, **MQTT with Home Assistant auto-discovery**.
+
+### Media & downloads
+- **Music Grabber** (`:8090`) — search/download from YouTube, Spotify and Yandex Music with a wishlist and automatic Navidrome rescan; throttles itself while Bluetooth audio is playing.
+- **Movies** — range-streaming from NVMe, DLNA casting to a projector/TV, **Jackett** search, **Transmission** downloads, optional **TorrServer**, self-hosted **Lampa** UI (`/lampa/`).
+- **Display modes** — hardware-decoded Aerials screensaver (`rkvdec` + `kmssink`, ~8 % CPU), Kodi GBM, KDE Plasma or fully headless, auto-selected by HDMI presence.
+
+### Reliability
+`hifi_watchdog` (service restarts, temperature / free-space / RAM checks, Telegram alerts), `hifi_backup` (daily rotated SQLite + config snapshots), `check_media_health` (ffprobe audit with quarantine), real-time scheduling for PipeWire, adaptive Bluetooth-aware download throttling.
+
+## Hardware
+
+| | |
+|---|---|
+| Board | **Orange Pi 3B v2.1** (RK3566, 2/4/8 GB) — v1.1 needs its own device-tree and is not tested |
+| Bluetooth / Wi-Fi | Ampak **AP6256** (custom DT overlay raises the BT UART to 1.5 Mbit/s) |
+| Audio out | 3.5 mm jack, **Analog RK809** codec (or an external USB DAC — wireplumber is pre-configured to prefer it) |
+| Storage | microSD/eMMC for the OS, **M.2 NVMe mounted at `/mnt/nvme`** for music, movies, caches and backups |
+| Power | Stable 5 V / 3 A USB-C |
+
+> **Memory:** the full stack (Navidrome, Jackett, Transmission, grabber, Kodi) is comfortable on **4 GB**. On **2 GB** keep it to audio sources + web remote + smart home and skip the media extras.
+
+## Quick start
+
+1. Flash a recent **Armbian** (Debian/Ubuntu, Orange Pi 3B v2.1) and boot the board with network access. Mount your NVMe at `/mnt/nvme` (optional but recommended).
+2. Install:
+   ```bash
+   git clone https://github.com/vatest021-ctrl/PI-HiFi-Receiver.git
+   cd PI-HiFi-Receiver
+   sudo ./install.sh <linux-user>      # defaults to $SUDO_USER
+   ```
+   The script is idempotent: it installs packages, builds `nqptp` and `shairport-sync`, fetches `go-librespot`, Navidrome and Jackett, sets up the Python venv for the grabber, deploys configs and systemd units and starts everything.
+3. Open **`http://<board-ip>:8091`** on your phone, or just look for **HiFi-Receiver** in Bluetooth / AirPlay / Spotify / your DLNA app.
+4. **Power-cycle once** (unplug USB-C for 5–10 s) — on some Armbian kernels the AP6256 Wi-Fi does not come back after a soft `reboot`.
+
+## Configuration
+
+| File | Purpose |
+|---|---|
+| `~/.config/hifi-receiver/receiver.env` | Service URLs, directories, `RECEIVER_WEB_TOKEN` (template: [`config/receiver.env.example`](config/receiver.env.example)) |
+| `~/.config/hifi-receiver/smarthome.json` | Amplifier plug, MQTT, HDMI-CEC, scenes (template: [`config/smarthome/config.example.json`](config/smarthome/config.example.json)) |
+| `~/.config/hifi-receiver/watchdog.json` | Watchdog thresholds and Telegram credentials |
+| `~/.config/pipewire/…`, `~/.config/wireplumber/…` | PipeWire rate/buffers, EQ, output priority |
+
+**Access token.** On an untrusted network set `RECEIVER_WEB_TOKEN=<secret>` in `receiver.env` and restart `receiver-web`. All `POST /api/*` calls then require `Authorization: Bearer <token>`; the web UI asks for it once and remembers it.
+
+## Services and ports
+
+| Service | Port | Bound to |
+|---|---|---|
+| Web remote + Now Playing (`receiver-web`) | 8091 | LAN |
+| Audio arbiter API (`audio-arbiter`) | 3680 | localhost |
+| Smart-home bridge (`smarthome-bridge`) | 3681 | localhost |
+| Music Grabber (`music-grabber`) | 8090 | LAN |
+| Navidrome | 4533 | LAN |
+| Jackett / Transmission RPC | 9117 / 9091 | LAN / localhost |
+| TorrServer (optional, not installed) | 8095 | configurable via `TORRSERVER_URL` |
+
+Everything except the Bluetooth agent and the display services runs as **systemd user units**, so `systemctl --user status audio-arbiter receiver-web …` (with `XDG_RUNTIME_DIR` set when using `sudo -u`) shows their state.
+
+## Repository layout
+
+```
+install.sh                 idempotent installer
+scripts/                   arbiter, web server, smart-home bridge, watchdog, backup, DLNA cast, Aerials player…
+music-grabber/             downloader service (YouTube / Spotify / Yandex Music)
+web/                       index.html (remote) and now-playing.html
+config/                    PipeWire, WirePlumber, BlueZ, shairport-sync, go-librespot, DT overlay, 251 radio stations
+systemd/                   system and user units
+tests/                     28 unit/integration tests (no hardware needed)
+docs/                      translations, architecture, screenshots
 ```
 
-Веб-пульт управления доступен по адресу `http://<IP_платы>:8091`, экран «Сейчас играет» (4 темы) — `http://<IP_платы>:8091/now-playing`, медиатека Navidrome — `http://<IP_платы>:4533`, каталог Lampa — `http://<IP_платы>:8091/lampa/`.
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for how the pieces fit together.
 
-## Конфигурация и тестирование
-
-Переопределение адресов (TorrServer, Jackett, Transmission), путей хранилища и включение опционального токена `RECEIVER_WEB_TOKEN` задаются в `~/.config/hifi-receiver/receiver.env` (шаблон: `config/receiver.env.example`).
-
-Запуск локального набора автотестов (работает на Linux и macOS без привязки к железу):
+## Development
 
 ```bash
-python3 -m unittest discover -s tests -v
+python3 -m unittest discover -s tests -v    # runs on Linux and macOS, no board required
 ```
+CI runs shell/Python syntax checks and the whole suite on every push. See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-## Переключение экрана (Auto HDMI / Hardware Aerials / Kodi / KDE Plasma)
+## Security & legal notes
 
-По умолчанию при старте платы активен режим **автовыбора по HDMI** (`display-auto.service` → `display-mode auto`):
-- **если HDMI-дисплей подключён** — запускается лёгкий аппаратный плеер заставок Aerials (`aerials-player.service`), который декодирует видео `1080p H.264` аппаратным блоком **VPU `rkvdec`** (`/dev/video1`, `v4l2slh264dec`), выводит zero-copy `NV12` прямо на экран (`kmssink`) и кэширует ролики на NVMe (`/mnt/nvme/aerials-cache`, без лагов по Wi‑Fi и при ~8% CPU);
-- **если дисплей не подключён** — графика (`aerials-player`, `kodi-gbm`, `sddm`) не запускается вовсе, плата работает как headless-аудиоресивер.
+- The remote has **no authentication by default** — fine for a trusted home LAN, otherwise set `RECEIVER_WEB_TOKEN` and do not expose the ports to the internet.
+- Music Grabber, Jackett, Transmission and TorrServer are general-purpose tools. **You are responsible** for complying with copyright law and the terms of service of the services you use; use them only with content you are entitled to.
+- This project is not affiliated with Orange Pi, Apple, Spotify, Google or Yandex. Trademarks belong to their owners.
 
-Все аудиосервисы продолжают работать в фоне независимо от режима экрана.
+## Known limitations
 
-```bash
-# Авторежим по наличию HDMI-дисплея сейчас
-sudo display-mode auto
-
-# Включить аппаратный Aerials (rkvdec + NVMe кэш)
-sudo display-mode aerials
-
-# Временно переключиться на рабочий стол KDE Plasma
-sudo display-mode plasma
-
-# Включить полный Kodi GBM
-sudo display-mode kodi
-
-# Отключить графику (чистый headless)
-sudo display-mode headless
-
-# Изменить режим автозагрузки по умолчанию
-sudo display-mode boot-auto     # Hardware Aerials при подключённом HDMI, иначе headless (по умолчанию)
-sudo display-mode boot-aerials  # всегда запускать Hardware Aerials
-sudo display-mode boot-plasma   # всегда запускать KDE Plasma при старте
-sudo display-mode boot-kodi     # всегда запускать Kodi GBM при старте
-sudo display-mode boot-headless # всегда без графики
-sudo display-mode status        # проверить HDMI, текущий режим и автозагрузку
-```
-
-> **Примечание по железу Orange Pi 3B v2.1 (AP6256):** на некоторых ядрах Armbian при мягкой перезагрузке (`sudo reboot`) Wi-Fi модуль AP6256 на шине SDIO может не сброситься; полное снятие и подача питания (USB-C на 5–10 секунд) гарантированно поднимает `wlan0` и все сервисы автоматически.
-
+- The web remote UI is currently in **Russian only** (the documentation is multilingual); UI localisation is a welcome contribution.
+- Only Orange Pi 3B **v2.1** is tested; other boards need adjustments to the DT overlay and the ALSA mixer calls in `install.sh`.
+- Hardware video decoding (`rkvdec` / `kmssink`) depends on the Armbian kernel build.
+- No license file has been added yet — until the owner picks one, all rights are reserved by default.

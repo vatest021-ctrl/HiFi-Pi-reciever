@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest an improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations: { required: true }
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposed solution
+  - type: checkboxes
+    id: hw
+    attributes:
+      label: Does it depend on specific hardware?
+      options:
+        - label: It needs a board other than Orange Pi 3B v2.1
+        - label: It needs extra hardware (DAC, display, IR blaster, ...)
